@@ -47,7 +47,7 @@ pub fn PlayerPompfen(
             }
         } else {
             ul { class: "player-pompfen player-pompfen-list", aria_label: "Pompfen",
-                    for option in profile_pompfen() {
+                    for option in profile_pompfen().into_iter().filter(|pompf| selected.iter().any(|v| v == pompf.id)) {
                         {
                             let chosen = selected.iter().any(|value| value == option.id);
                             rsx! {

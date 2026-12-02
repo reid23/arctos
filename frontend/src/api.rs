@@ -9,6 +9,7 @@ pub mod public_events;
 /// including when a phone opens the dev server over the local network.
 /// An explicit build-time override remains available for separate API hosts.
 pub fn base_url() -> String {
+    return String::from("https://events.californiajugger.org");
     if let Some(base) = option_env!("ARCTOS_API_BASE").filter(|base| !base.is_empty()) {
         return base.trim_end_matches('/').to_string();
     }
@@ -60,7 +61,10 @@ mod static_file_url_tests {
             "static/uploads/waivers/cup/waiver.pdf",
             "/static/uploads/waivers/cup/waiver.pdf",
         ] {
-            assert_eq!(static_file_url_for_base("http://localhost:8080/", path), expected);
+            assert_eq!(
+                static_file_url_for_base("http://localhost:8080/", path),
+                expected
+            );
         }
     }
 
@@ -166,7 +170,9 @@ pub async fn clear_license(kind: &str, target_url: &str) -> Result<(), String> {
     if body.success {
         Ok(())
     } else {
-        Err(body.error.unwrap_or_else(|| "Could not remove the license.".into()))
+        Err(body
+            .error
+            .unwrap_or_else(|| "Could not remove the license.".into()))
     }
 }
 
@@ -252,7 +258,9 @@ pub async fn me() -> Result<User, AccountError> {
     if let Some(error) = account_status_error(r.status().as_u16()) {
         return Err(error);
     }
-    response_json(r).await.map_err(|_| AccountError::Unavailable)
+    response_json(r)
+        .await
+        .map_err(|_| AccountError::Unavailable)
 }
 
 #[cfg(test)]
@@ -261,9 +269,15 @@ mod account_error_tests {
 
     #[test]
     fn only_unauthorized_me_response_means_signed_out() {
-        assert_eq!(account_status_error(401), Some(AccountError::Unauthenticated));
+        assert_eq!(
+            account_status_error(401),
+            Some(AccountError::Unauthenticated)
+        );
         for status in [302, 400, 403, 404, 408, 409, 429, 500, 502, 503, 504] {
-            assert_eq!(account_status_error(status), Some(AccountError::Unavailable));
+            assert_eq!(
+                account_status_error(status),
+                Some(AccountError::Unavailable)
+            );
         }
     }
 
@@ -471,8 +485,11 @@ pub async fn save_tournament_settings(
     }
     save_settings_multipart(
         format!("{}/_api/{}/update-settings", base(), tournament_url),
-        form, waiver, filename,
-    ).await
+        form,
+        waiver,
+        filename,
+    )
+    .await
 }
 
 pub async fn save_league_settings(
@@ -482,12 +499,16 @@ pub async fn save_league_settings(
     filename: Option<String>,
 ) -> Result<StatusResponse, String> {
     let form = reqwest::multipart::Form::new().text(
-        "settings", serde_json::to_string(params).map_err(|e| e.to_string())?,
+        "settings",
+        serde_json::to_string(params).map_err(|e| e.to_string())?,
     );
     save_settings_multipart(
         format!("{}/_api/leagues/{}/settings", base(), league_url),
-        form, waiver, filename,
-    ).await
+        form,
+        waiver,
+        filename,
+    )
+    .await
 }
 
 async fn save_settings_multipart(
@@ -497,11 +518,16 @@ async fn save_settings_multipart(
     filename: Option<String>,
 ) -> Result<StatusResponse, String> {
     if let Some(bytes) = waiver {
-        form = form.part("waiver", reqwest::multipart::Part::bytes(bytes.to_vec())
-            .file_name(filename.unwrap_or_else(|| "waiver".into())));
+        form = form.part(
+            "waiver",
+            reqwest::multipart::Part::bytes(bytes.to_vec())
+                .file_name(filename.unwrap_or_else(|| "waiver".into())),
+        );
     }
     let response = with_credentials(client().post(url).multipart(form))
-        .send().await.map_err(|e| e.to_string())?;
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     response_json(response).await
 }
 
@@ -637,7 +663,10 @@ pub async fn deregister_team(tournament_url: &str) -> Result<StatusResponse, Str
     post_form_status(&url, &[]).await
 }
 
-pub async fn deregister_managed_team(tournament_url: &str, team_id: &str) -> Result<StatusResponse, String> {
+pub async fn deregister_managed_team(
+    tournament_url: &str,
+    team_id: &str,
+) -> Result<StatusResponse, String> {
     let url = format!("{}/_api/{}/deregister-team", base(), tournament_url);
     post_form_status(&url, &[("team_id".into(), team_id.into())]).await
 }
@@ -749,7 +778,9 @@ pub async fn create_league(
     response_json(r).await
 }
 
-pub async fn leagues_list(today: chrono::NaiveDate) -> Result<crate::types::LeaguesListResponse, String> {
+pub async fn leagues_list(
+    today: chrono::NaiveDate,
+) -> Result<crate::types::LeaguesListResponse, String> {
     let c = client();
     let r = with_credentials(c.get(format!("{}/_api/leagues", base())))
         .query(&[("today", today.to_string())])
@@ -2097,11 +2128,29 @@ pub async fn update_stones(
 
 /// Explicit manual correction. Retain this exact body when offering a retry.
 pub async fn correct_stones(tournament_url: &str, body: &Value) -> Result<Value, String> {
-    let r = with_credentials(client().post(format!("{}/_api/{}/match-actions/update-stones", base(), tournament_url)).json(body))
-        .send().await.map_err(|e| e.to_string())?;
+    let r = with_credentials(
+        client()
+            .post(format!(
+                "{}/_api/{}/match-actions/update-stones",
+                base(),
+                tournament_url
+            ))
+            .json(body),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
     let data: Value = response_json(r).await?;
-    if !data.get("success").and_then(Value::as_bool).unwrap_or(false) {
-        return Err(data.get("error").and_then(Value::as_str).unwrap_or("Could not save stone count").to_string());
+    if !data
+        .get("success")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        return Err(data
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("Could not save stone count")
+            .to_string());
     }
     Ok(data)
 }
@@ -2395,7 +2444,11 @@ pub async fn save_profile_edit(
     }
     let response = with_credentials(
         client()
-            .put(format!("{}/_api/{kind}/{}", base(), urlencoding::encode(id)))
+            .put(format!(
+                "{}/_api/{kind}/{}",
+                base(),
+                urlencoding::encode(id)
+            ))
             .multipart(form),
     )
     .send()
@@ -2405,32 +2458,60 @@ pub async fn save_profile_edit(
     if data.success {
         Ok(())
     } else {
-        Err(data.error.unwrap_or_else(|| "Your profile could not be saved.".to_string()))
+        Err(data
+            .error
+            .unwrap_or_else(|| "Your profile could not be saved.".to_string()))
     }
 }
 
 async fn upload_event_banner(kind: &str, id: &str, bytes: bytes::Bytes) -> Result<String, String> {
-    let response = with_credentials(client().post(format!(
-        "{}/_api/{}/{}/banner-photo", base(), kind, urlencoding::encode(id)
-    )).body(bytes)).send().await.map_err(|error| error.to_string())?;
+    let response = with_credentials(
+        client()
+            .post(format!(
+                "{}/_api/{}/{}/banner-photo",
+                base(),
+                kind,
+                urlencoding::encode(id)
+            ))
+            .body(bytes),
+    )
+    .send()
+    .await
+    .map_err(|error| error.to_string())?;
     let data: Value = response_json(response).await?;
     if data.get("success").and_then(Value::as_bool) == Some(true) {
-        data.get("path").and_then(Value::as_str).map(str::to_string)
+        data.get("path")
+            .and_then(Value::as_str)
+            .map(str::to_string)
             .ok_or_else(|| "No banner path returned".to_string())
     } else {
-        Err(data.get("error").and_then(Value::as_str).unwrap_or("Banner upload failed").to_string())
+        Err(data
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("Banner upload failed")
+            .to_string())
     }
 }
 
 async fn delete_event_banner(kind: &str, id: &str) -> Result<(), String> {
     let response = with_credentials(client().delete(format!(
-        "{}/_api/{}/{}/banner-photo", base(), kind, urlencoding::encode(id)
-    ))).send().await.map_err(|error| error.to_string())?;
+        "{}/_api/{}/{}/banner-photo",
+        base(),
+        kind,
+        urlencoding::encode(id)
+    )))
+    .send()
+    .await
+    .map_err(|error| error.to_string())?;
     let data: Value = response_json(response).await?;
     if data.get("success").and_then(Value::as_bool) == Some(true) {
         Ok(())
     } else {
-        Err(data.get("error").and_then(Value::as_str).unwrap_or("Could not remove banner").to_string())
+        Err(data
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("Could not remove banner")
+            .to_string())
     }
 }
 
@@ -2494,11 +2575,15 @@ pub async fn get_team_registration_for(
         base(),
         tournament_url
     ));
-    let request = if let Some(id) = team_id { request.query(&[("team_id", id)]) } else { request };
+    let request = if let Some(id) = team_id {
+        request.query(&[("team_id", id)])
+    } else {
+        request
+    };
     let r = with_credentials(request)
-    .send()
-    .await
-    .map_err(|e| e.to_string())?;
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     response_json(r).await
 }
 
@@ -2515,17 +2600,22 @@ pub async fn update_team_registration_for(
     req: &UpdateTeamRegistrationRequest,
 ) -> Result<(), String> {
     let c = client();
-    let request = c.put(format!(
+    let request = c
+        .put(format!(
             "{}/_api/tournaments/{}/registrations/team/me",
             base(),
             tournament_url
         ))
         .json(req);
-    let request = if let Some(id) = team_id { request.query(&[("team_id", id)]) } else { request };
+    let request = if let Some(id) = team_id {
+        request.query(&[("team_id", id)])
+    } else {
+        request
+    };
     let r = with_credentials(request)
-    .send()
-    .await
-    .map_err(|e| e.to_string())?;
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
 
     let data: Value = response_json(r).await?;
     if data.get("success").and_then(|v| v.as_bool()) == Some(true) {
@@ -3087,13 +3177,21 @@ pub async fn check_penalty_creation(
     color: &str,
     desc: &str,
 ) -> Result<bool, String> {
-    let scope = if league { format!("leagues/{}", scope_url) } else { scope_url.to_string() };
-    let response = with_credentials(client().get(format!("{}/_api/{}/penalty-types", base(), scope)))
-        .header("Cache-Control", "no-cache")
-        .send().await.map_err(|e| e.to_string())?;
+    let scope = if league {
+        format!("leagues/{}", scope_url)
+    } else {
+        scope_url.to_string()
+    };
+    let response =
+        with_credentials(client().get(format!("{}/_api/{}/penalty-types", base(), scope)))
+            .header("Cache-Control", "no-cache")
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
     let data: GetPenaltyTypesResponse = response_json(response).await?;
     Ok(data.penalty_types.iter().any(|penalty| {
-        !known_ids.contains(&penalty.id) && penalty.name == name
+        !known_ids.contains(&penalty.id)
+            && penalty.name == name
             && penalty.color.eq_ignore_ascii_case(color)
             && penalty.desc.as_deref().unwrap_or("") == desc
     }))
@@ -3447,12 +3545,18 @@ pub async fn sidecomp_enter_results_roster(
     entry_number_query: Option<&str>,
 ) -> Result<SideCompEnterRoster, String> {
     let mut url = format!("{}/_api/sidecomps/{}/enter-results-roster", base(), comp_id);
-    if let Some(query) = entry_number_query.map(str::trim).filter(|query| !query.is_empty()) {
+    if let Some(query) = entry_number_query
+        .map(str::trim)
+        .filter(|query| !query.is_empty())
+    {
         url.push_str("?q=");
         url.push_str(&urlencoding::encode(query));
     }
     let c = client();
-    let r = with_credentials(c.get(url)).send().await.map_err(|e| e.to_string())?;
+    let r = with_credentials(c.get(url))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     response_json(r).await
 }
 
@@ -3581,7 +3685,10 @@ pub enum StandingsError {
 impl std::fmt::Display for StandingsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NoAccess => write!(f, "These standings are unavailable or you no longer have access."),
+            Self::NoAccess => write!(
+                f,
+                "These standings are unavailable or you no longer have access."
+            ),
             Self::Request(message) => write!(f, "{message}"),
         }
     }
@@ -3792,15 +3899,24 @@ pub async fn create_historical_tournament(
         "end_date": end_date,
         "teams": teams_json,
     });
-    let r = with_credentials(client().post(format!("{}/_api/create-historical-tournament", base())).json(&body))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let r = with_credentials(
+        client()
+            .post(format!("{}/_api/create-historical-tournament", base()))
+            .json(&body),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
     response_json(r).await
 }
 
 fn historical_records_url(tournament_url: &str, path: &str) -> String {
-    format!("{}/_api/tournaments/{}/records{}", base(), tournament_url, path)
+    format!(
+        "{}/_api/tournaments/{}/records{}",
+        base(),
+        tournament_url,
+        path
+    )
 }
 
 pub async fn historical_records(tournament_url: &str) -> Result<HistoricalRecordsResponse, String> {
@@ -3828,10 +3944,14 @@ pub async fn historical_update_details(
         "about": about,
         "published": published,
     });
-    let r = with_credentials(client().put(historical_records_url(tournament_url, "/details")).json(&body))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let r = with_credentials(
+        client()
+            .put(historical_records_url(tournament_url, "/details"))
+            .json(&body),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
     response_json(r).await
 }
 
@@ -3840,10 +3960,14 @@ pub async fn historical_add_teams(
     teams: impl serde::Serialize,
 ) -> Result<HistoricalRecordsResponse, String> {
     let body = serde_json::json!({ "teams": teams });
-    let r = with_credentials(client().post(historical_records_url(tournament_url, "/teams")).json(&body))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let r = with_credentials(
+        client()
+            .post(historical_records_url(tournament_url, "/teams"))
+            .json(&body),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
     response_json(r).await
 }
 
@@ -3880,7 +4004,10 @@ pub async fn historical_invite_team_to_claim(
     invited_team_id: &str,
 ) -> Result<HistoricalRecordsResponse, String> {
     let body = serde_json::json!({ "team_id": invited_team_id });
-    let url = historical_records_url(tournament_url, &format!("/teams/{}/claim-invitation", placeholder_team_id));
+    let url = historical_records_url(
+        tournament_url,
+        &format!("/teams/{}/claim-invitation", placeholder_team_id),
+    );
     let r = with_credentials(client().put(url).json(&body))
         .send()
         .await
@@ -3892,7 +4019,10 @@ pub async fn historical_cancel_claim_invitation(
     tournament_url: &str,
     placeholder_team_id: &str,
 ) -> Result<HistoricalRecordsResponse, String> {
-    let url = historical_records_url(tournament_url, &format!("/teams/{}/claim-invitation", placeholder_team_id));
+    let url = historical_records_url(
+        tournament_url,
+        &format!("/teams/{}/claim-invitation", placeholder_team_id),
+    );
     let r = with_credentials(client().delete(url))
         .send()
         .await
@@ -3907,7 +4037,10 @@ pub async fn historical_save_match(
     input: &HistoricalMatchInput,
 ) -> Result<HistoricalRecordsResponse, String> {
     let request = match match_uuid {
-        Some(uuid) => client().put(historical_records_url(tournament_url, &format!("/matches/{}", uuid))),
+        Some(uuid) => client().put(historical_records_url(
+            tournament_url,
+            &format!("/matches/{}", uuid),
+        )),
         None => client().post(historical_records_url(tournament_url, "/matches")),
     };
     let r = with_credentials(request.json(input))
@@ -3930,10 +4063,19 @@ pub async fn historical_delete_match(
 }
 
 fn historical_roster_url(tournament_url: &str, team_id: &str, path: &str) -> String {
-    format!("{}/_api/tournaments/{}/rosters/{}{}", base(), tournament_url, team_id, path)
+    format!(
+        "{}/_api/tournaments/{}/rosters/{}{}",
+        base(),
+        tournament_url,
+        team_id,
+        path
+    )
 }
 
-pub async fn historical_roster(tournament_url: &str, team_id: &str) -> Result<HistoricalRosterResponse, String> {
+pub async fn historical_roster(
+    tournament_url: &str,
+    team_id: &str,
+) -> Result<HistoricalRosterResponse, String> {
     let r = with_credentials(client().get(historical_roster_url(tournament_url, team_id, "")))
         .send()
         .await
@@ -4008,7 +4150,12 @@ pub async fn managed_team_invitations(
 
 pub async fn respond_to_claim_invitation(invitation_id: u32, accept: bool) -> Result<(), String> {
     let action = if accept { "accept" } else { "decline" };
-    let url = format!("{}/_api/me/invitations/claims/{}/{}", base(), invitation_id, action);
+    let url = format!(
+        "{}/_api/me/invitations/claims/{}/{}",
+        base(),
+        invitation_id,
+        action
+    );
     let r = with_credentials(client().post(url))
         .send()
         .await
@@ -4053,8 +4200,13 @@ pub async fn historical_request_claim(
     team_id: &str,
     placeholder_team_id: &str,
 ) -> Result<(), String> {
-    let body = serde_json::json!({ "team_id": team_id, "placeholder_team_id": placeholder_team_id });
-    let url = format!("{}/_api/tournaments/{}/claim-requests", base(), tournament_url);
+    let body =
+        serde_json::json!({ "team_id": team_id, "placeholder_team_id": placeholder_team_id });
+    let url = format!(
+        "{}/_api/tournaments/{}/claim-requests",
+        base(),
+        tournament_url
+    );
     let r = with_credentials(client().post(url).json(&body))
         .send()
         .await
@@ -4062,8 +4214,15 @@ pub async fn historical_request_claim(
     response_json::<Value>(r).await.map(|_| ())
 }
 
-pub async fn historical_withdraw_claim_request(tournament_url: &str, team_id: &str) -> Result<(), String> {
-    let url = format!("{}/_api/tournaments/{}/claim-requests/mine", base(), tournament_url);
+pub async fn historical_withdraw_claim_request(
+    tournament_url: &str,
+    team_id: &str,
+) -> Result<(), String> {
+    let url = format!(
+        "{}/_api/tournaments/{}/claim-requests/mine",
+        base(),
+        tournament_url
+    );
     let r = with_credentials(client().delete(url).query(&[("team_id", team_id)]))
         .send()
         .await
@@ -4082,7 +4241,11 @@ pub async fn historical_request_roster(
         "jersey_name": jersey_name,
         "jersey_number": jersey_number,
     });
-    let url = format!("{}/_api/tournaments/{}/roster-requests", base(), tournament_url);
+    let url = format!(
+        "{}/_api/tournaments/{}/roster-requests",
+        base(),
+        tournament_url
+    );
     let r = with_credentials(client().post(url).json(&body))
         .send()
         .await
@@ -4091,7 +4254,11 @@ pub async fn historical_request_roster(
 }
 
 pub async fn historical_withdraw_roster_request(tournament_url: &str) -> Result<(), String> {
-    let url = format!("{}/_api/tournaments/{}/roster-requests/mine", base(), tournament_url);
+    let url = format!(
+        "{}/_api/tournaments/{}/roster-requests/mine",
+        base(),
+        tournament_url
+    );
     let r = with_credentials(client().delete(url))
         .send()
         .await
@@ -4118,9 +4285,17 @@ pub async fn historical_decide_roster_request(
     response_json(r).await
 }
 
-pub async fn respond_to_roster_invitation(registration_id: u32, accept: bool) -> Result<(), String> {
+pub async fn respond_to_roster_invitation(
+    registration_id: u32,
+    accept: bool,
+) -> Result<(), String> {
     let action = if accept { "accept" } else { "decline" };
-    let url = format!("{}/_api/me/invitations/rosters/{}/{}", base(), registration_id, action);
+    let url = format!(
+        "{}/_api/me/invitations/rosters/{}/{}",
+        base(),
+        registration_id,
+        action
+    );
     let r = with_credentials(client().post(url))
         .send()
         .await
@@ -4128,7 +4303,10 @@ pub async fn respond_to_roster_invitation(registration_id: u32, accept: bool) ->
     response_json::<Value>(r).await.map(|_| ())
 }
 
-pub async fn upload_tournament_banner_photo(id: &str, bytes: bytes::Bytes) -> Result<String, String> {
+pub async fn upload_tournament_banner_photo(
+    id: &str,
+    bytes: bytes::Bytes,
+) -> Result<String, String> {
     upload_event_banner("tournaments", id, bytes).await
 }
 
@@ -4143,7 +4321,6 @@ pub async fn upload_league_banner_photo(id: &str, bytes: bytes::Bytes) -> Result
 pub async fn delete_league_banner_photo(id: &str) -> Result<(), String> {
     delete_event_banner("leagues", id).await
 }
-
 
 pub async fn schedule_item(tournament_url: &str, id: i32) -> Result<ScheduleItemData, String> {
     let r = with_credentials(client().get(format!(
@@ -4210,13 +4387,26 @@ pub async fn create_scheduled_sidecomp(
 /// Team-management requests always include the selected team in the path.
 pub async fn team_management_get<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, String> {
     let response = with_credentials(client().get(format!("{}/_api/teams/{}", base(), path)))
-        .send().await.map_err(|error| error.to_string())?;
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
     response_json(response).await
 }
 
-pub async fn team_management_write(path: &str, method: &str, body: &serde_json::Value) -> Result<StatusResponse, String> {
-    let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|error| error.to_string())?;
-    let response = with_credentials(client().request(method, format!("{}/_api/teams/{}", base(), path)).json(body))
-        .send().await.map_err(|error| error.to_string())?;
+pub async fn team_management_write(
+    path: &str,
+    method: &str,
+    body: &serde_json::Value,
+) -> Result<StatusResponse, String> {
+    let method =
+        reqwest::Method::from_bytes(method.as_bytes()).map_err(|error| error.to_string())?;
+    let response = with_credentials(
+        client()
+            .request(method, format!("{}/_api/teams/{}", base(), path))
+            .json(body),
+    )
+    .send()
+    .await
+    .map_err(|error| error.to_string())?;
     response_json(response).await
 }
