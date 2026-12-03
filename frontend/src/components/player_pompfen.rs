@@ -49,12 +49,11 @@ pub fn PlayerPompfen(
             ul { class: "player-pompfen player-pompfen-list", aria_label: "Pompfen",
                     for option in profile_pompfen().into_iter().filter(|pompf| selected.iter().any(|v| v == pompf.id)) {
                         {
-                            let chosen = selected.iter().any(|value| value == option.id);
                             rsx! {
-                                li { class: if chosen { "player-pompfen-item is-selected" } else { "player-pompfen-item" },
+                                li { class:  "player-pompfen-item",
                                     "data-pompfen": option.id,
-                                    title: format!("{} ({})", option.label, if chosen { "selected" } else { "not selected" }),
-                                    span { class: "visually-hidden", if chosen { "Selected: " } else { "Not selected: " } "{option.label}" }
+                                    title: format!("{}", option.label),
+                                    span { class: "visually-hidden", "Selected: {option.label}" }
                                     span { class: "player-pompfen-symbol", aria_hidden: "true", PompfenIcon { weapon: option.id.to_string(), size: "1.5rem".to_string() } }
                                 }
                             }
