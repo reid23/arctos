@@ -9,7 +9,6 @@ pub mod public_events;
 /// including when a phone opens the dev server over the local network.
 /// An explicit build-time override remains available for separate API hosts.
 pub fn base_url() -> String {
-    return String::from("https://events.californiajugger.org");
     if let Some(base) = option_env!("ARCTOS_API_BASE").filter(|base| !base.is_empty()) {
         return base.trim_end_matches('/').to_string();
     }
