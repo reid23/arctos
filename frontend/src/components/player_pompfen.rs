@@ -1,4 +1,4 @@
-use super::{profile_pompfen, PompfenIcon};
+use super::{PompfenIcon, PROFILE_POMPFEN};
 use dioxus::prelude::*;
 
 #[component]
@@ -17,7 +17,7 @@ pub fn PlayerPompfen(
                 legend { "Pompfen" }
                 p { id: "player-pompfen-help", class: "form-text", "Choose the pompfen and roles you play. Shown on your profile." }
                 div { class: "player-pompfen-options",
-                    for option in profile_pompfen() {
+                    for option in PROFILE_POMPFEN {
                         {
                             let id = option.id.to_string();
                             let current = selected.clone();
@@ -32,7 +32,7 @@ pub fn PlayerPompfen(
                                             if event.checked() { if !next.contains(&id) { next.push(id.clone()); } }
                                             else { next.retain(|value| value != &id); }
                                             next.sort_by_key(|value| {
-                                                profile_pompfen().iter().position(|option| option.id == value).unwrap_or(usize::MAX)
+                                                PROFILE_POMPFEN.iter().position(|option| option.id == value).unwrap_or(usize::MAX)
                                             });
                                             onchange.call(next);
                                         }
@@ -47,7 +47,7 @@ pub fn PlayerPompfen(
             }
         } else {
             ul { class: "player-pompfen player-pompfen-list", aria_label: "Pompfen",
-                    for option in profile_pompfen().into_iter().filter(|pompf| selected.iter().any(|v| v == pompf.id)) {
+                    for option in PROFILE_POMPFEN.into_iter().filter(|pompf| selected.iter().any(|v| v == pompf.id)) {
                         {
                             rsx! {
                                 li { class:  "player-pompfen-item",
