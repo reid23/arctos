@@ -4,78 +4,80 @@ mod action_recovery;
 pub use action_recovery::{ActionRecovery, RegistrationIntent, RequestEpoch};
 
 mod appearance_menu;
-mod banner_upload;
-mod image_crop;
-mod page_intro;
-mod profile_header;
-mod profile_bio;
-mod player_pompfen;
-mod profile_image_editor;
 mod ass_entry;
+mod banner_upload;
 mod change_password_card;
 mod connected_apps_card;
 mod edit_registration_modal;
-mod registration_entry;
 mod event_about;
-mod team_registration_help_modal;
 mod event_header;
-mod license_key;
 mod event_teams_list;
+mod image_crop;
 mod league_penalty_types_table;
 mod league_registration_buttons;
-mod penalty_display;
-mod pending_invitations;
+mod license_key;
 mod markdown;
 mod modal;
 mod organize_menu;
 mod organizer_tools;
+mod page_intro;
+mod penalty_display;
+mod pending_invitations;
+mod player_pompfen;
+mod profile_bio;
+mod profile_header;
+mod profile_image_editor;
+mod registration_entry;
 mod results_games_table;
 mod results_sort_header;
-mod sidecomp_weapon_modal;
 mod schedule_item;
-pub use schedule_item::{ScheduleItemDialog, ScheduleItemDetails, activity_time_label, activity_time_range};
+mod sidecomp_weapon_modal;
+mod team_registration_help_modal;
+pub use schedule_item::{
+    activity_time_label, activity_time_range, ScheduleItemDetails, ScheduleItemDialog,
+};
 mod team_label;
 mod team_token_input;
 
-pub use ass_entry::AssEntry;
 pub use appearance_menu::AppearanceMenu;
-pub use banner_upload::{BannerUpload, BannerAccountKind};
-pub use page_intro::PageIntro;
-pub use profile_header::ProfileHeader;
-pub use profile_bio::ProfileBio;
-pub use player_pompfen::PlayerPompfen;
-pub use profile_image_editor::{ImageDraft, ProfileImageEditor, ProfileImageControls};
+pub use ass_entry::AssEntry;
+pub use banner_upload::{BannerAccountKind, BannerUpload};
 pub use change_password_card::ChangePasswordCard;
 pub use connected_apps_card::ConnectedAppsCard;
 pub use edit_registration_modal::{EditRegistrationContext, EditRegistrationModal};
-pub use registration_entry::{has_existing_registration, ExistingRegistration};
 pub use event_about::EventAbout;
 pub use event_header::{EventBannerPhoto, EventHeader, EventLicenseStatus, EventTab, EventTabs};
-pub use license_key::LicenseKeySection;
-pub use team_registration_help_modal::TeamRegistrationHelpModal;
 pub use event_teams_list::EventTeamsList;
 pub use league_penalty_types_table::LeaguePenaltyTypesTable;
 pub use league_registration_buttons::LeagueRegistrationButtons;
-pub use penalty_display::PenaltyDisplay;
-pub use pending_invitations::PendingInvitations;
+pub use license_key::LicenseKeySection;
 pub use markdown::Markdown;
 pub use modal::{Modal, ModalKind, ModalSize};
 pub use organize_menu::{OrganizeContext, OrganizeMenu};
 pub use organizer_tools::OrganizerTools;
-pub use results_games_table::{ResultsGamesTable, rows_for_team};
+pub use page_intro::PageIntro;
+pub use penalty_display::PenaltyDisplay;
+pub use pending_invitations::PendingInvitations;
+pub use player_pompfen::PlayerPompfen;
+pub use profile_bio::ProfileBio;
+pub use profile_header::ProfileHeader;
+pub use profile_image_editor::{ImageDraft, ProfileImageControls, ProfileImageEditor};
+pub use registration_entry::{has_existing_registration, ExistingRegistration};
+pub use results_games_table::{rows_for_team, ResultsGamesTable};
 pub use results_sort_header::ResultsSortHeader;
 pub use sidecomp_weapon_modal::{
-    default_allowed_weapons, pompfen_by_id, profile_pompfen, AllowedWeaponsCheckboxes, PompfenIcon,
-    SideCompRegistrationMode, SideCompWeaponModal,
+    default_allowed_weapons, pompfen_by_id, AllowedWeaponsCheckboxes, PompfenIcon,
+    SideCompRegistrationMode, SideCompWeaponModal, PROFILE_POMPFEN,
 };
 pub use team_label::{TeamLabel, TeamLabelStyle, TeamSlot};
+pub use team_registration_help_modal::TeamRegistrationHelpModal;
 pub use team_token_input::{all_tokens_known, resolve_value_to_team_ids, TeamSelectionField};
 
-mod registration_status;
-mod registration_badges;
 mod record_timestamp;
-pub use registration_badges::{PaymentStatusBadge, RegistrationStatusBadge, WaiverStatusBadge};
+mod registration_badges;
+mod registration_status;
 pub use record_timestamp::RecordTimestamp;
+pub use registration_badges::{PaymentStatusBadge, RegistrationStatusBadge, WaiverStatusBadge};
 
 mod tool_page_header;
 pub use tool_page_header::ToolPageHeader;

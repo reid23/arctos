@@ -1,4 +1,4 @@
-use super::{profile_pompfen, PompfenIcon};
+use super::{PompfenIcon, PROFILE_POMPFEN};
 use dioxus::prelude::*;
 
 #[component]
@@ -17,7 +17,7 @@ pub fn PlayerPompfen(
                 legend { "Pompfen" }
                 p { id: "player-pompfen-help", class: "form-text", "Choose the pompfen and roles you play. Shown on your profile." }
                 div { class: "player-pompfen-options",
-                    for option in profile_pompfen() {
+                    for option in PROFILE_POMPFEN {
                         {
                             let id = option.id.to_string();
                             let current = selected.clone();
@@ -32,7 +32,7 @@ pub fn PlayerPompfen(
                                             if event.checked() { if !next.contains(&id) { next.push(id.clone()); } }
                                             else { next.retain(|value| value != &id); }
                                             next.sort_by_key(|value| {
-                                                profile_pompfen().iter().position(|option| option.id == value).unwrap_or(usize::MAX)
+                                                PROFILE_POMPFEN.iter().position(|option| option.id == value).unwrap_or(usize::MAX)
                                             });
                                             onchange.call(next);
                                         }
@@ -47,14 +47,13 @@ pub fn PlayerPompfen(
             }
         } else {
             ul { class: "player-pompfen player-pompfen-list", aria_label: "Pompfen",
-                    for option in profile_pompfen() {
+                    for option in PROFILE_POMPFEN.into_iter().filter(|pompf| selected.iter().any(|v| v == pompf.id)) {
                         {
-                            let chosen = selected.iter().any(|value| value == option.id);
                             rsx! {
-                                li { class: if chosen { "player-pompfen-item is-selected" } else { "player-pompfen-item" },
+                                li { class:  "player-pompfen-item",
                                     "data-pompfen": option.id,
-                                    title: format!("{} ({})", option.label, if chosen { "selected" } else { "not selected" }),
-                                    span { class: "visually-hidden", if chosen { "Selected: " } else { "Not selected: " } "{option.label}" }
+                                    title: format!("{}", option.label),
+                                    span { class: "visually-hidden", "Selected: {option.label}" }
                                     span { class: "player-pompfen-symbol", aria_hidden: "true", PompfenIcon { weapon: option.id.to_string(), size: "1.5rem".to_string() } }
                                 }
                             }
