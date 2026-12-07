@@ -60,8 +60,8 @@ def test_chunked_upload_happy_path(client, footage_match):
     headers = _bearer(issue_access_token(footage_match["organizer"], scope="footage"))
     uploads_url = f"{footage_match['footage_url']}/uploads"
     with (
-        patch("app.utils.user_uploads.upload_camera_to_youtube") as upload_to_youtube,
-        patch("app.utils.user_uploads.threading.Thread") as thread,
+        patch("app.utils.youtube_upload.upload_camera_to_youtube") as upload_to_youtube,
+        patch("app.utils.youtube_upload.threading.Thread") as thread,
     ):
         thread.side_effect = lambda target, daemon=False: type("T", (), {"start": lambda self: target()})()
         begun = client.post(
