@@ -39,6 +39,7 @@ from models import Camera, Field, Match, Team, Tournament, db
 YOUTUBE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 YOUTUBE_UPLOAD_INIT_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 YOUTUBE_TITLE_MAX_LENGTH = 100
+YOUTUBE_TITLE_CHARACTER_REPLACEMENTS = str.maketrans({"<": "‹", ">": "›"})
 
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _YT_HOSTS = {
@@ -223,12 +224,18 @@ def _fit_youtube_title(
     camera_name: str,
     field_name: str,
 ) -> str:
-    """Shorten the title in stages until it fits YouTube's limit, truncating as a last resort."""
+    """Shorten the title in stages until it fits YouTube's limit, truncating as a last resort.
+
+    YouTube rejects ``<`` and ``>`` in titles, so they become look-alike angle quotes.
+    """
     prefix = f"[{event_name}] {match_name}"
     candidates = [
-        f"{prefix}: {team1.name} vs {team2.name} ({camera_name} on {field_name})",
-        f"{prefix}: {team1.shortname} vs {team2.shortname} ({camera_name} on {field_name})",
-        f"{prefix}: {team1.shortname} vs {team2.shortname} ({field_name})",
+        candidate.translate(YOUTUBE_TITLE_CHARACTER_REPLACEMENTS)
+        for candidate in (
+            f"{prefix}: {team1.name} vs {team2.name} ({camera_name} on {field_name})",
+            f"{prefix}: {team1.shortname} vs {team2.shortname} ({camera_name} on {field_name})",
+            f"{prefix}: {team1.shortname} vs {team2.shortname} ({field_name})",
+        )
     ]
     for candidate in candidates:
         if len(candidate) <= YOUTUBE_TITLE_MAX_LENGTH:

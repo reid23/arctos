@@ -59,6 +59,13 @@ def test_fit_youtube_title_truncates_last_stage_with_ellipsis():
 
 
 @pytest.mark.unit
+def test_fit_youtube_title_replaces_angle_brackets():
+    team1 = _TeamTitleLabels(name="<3 Club", shortname="<3")
+    team2 = _TeamTitleLabels(name="Arrows >>", shortname="ARR")
+    assert _title(team1, team2) == "[Cup] Final: ‹3 Club vs Arrows ›› (Camera on Field 1)"
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("shortname", "expected_shortname"), [("PSD", "PSD"), (None, "Pseudo")])
 def test_team_labels_fall_back_to_name_without_shortname(test_db, tournament, team, shortname, expected_shortname):
     from app.domain.enums import TeamRegistrationStatus

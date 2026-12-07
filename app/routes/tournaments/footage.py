@@ -146,8 +146,10 @@ def retry_match_footage_upload(tournament_url: str, match_id: str, camera_uuid: 
         return jsonify({"error": "Only failed uploads can be retried"}), 409
     if not cam.file:
         return jsonify({"error": "The original recording is no longer on the server"}), 409
-    cam.status = "UPLOADING"
+    claimed = Camera.query.filter_by(uuid=cam.uuid, status="FAILED").update({"status": "UPLOADING"})
     db.session.commit()
+    if not claimed:
+        return jsonify({"error": "This upload is already being retried"}), 409
     start_youtube_upload_in_background(current_app._get_current_object(), str(cam.uuid))  # type: ignore[attr-defined]
     return jsonify({"success": True})
 
