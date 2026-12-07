@@ -5,9 +5,12 @@
 .arctos-app .player-pompfen-choice .form-check-input { flex: 0 0 auto; margin: 0; }
 .arctos-app .player-pompfen-choice:focus-within { outline: 3px solid var(--ui-link); outline-offset: 2px; }
 .arctos-app .player-pompfen-list { display: flex; flex: 0 0 auto; align-self: center; justify-content: flex-end; gap: 4px; max-width: 100%; list-style: none; padding: 0; margin: 0; margin-inline-start: auto; }
-.arctos-app .player-pompfen-item { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; color: var(--ui-accent-text); border-color: var(--ui-accent-border); }
+.arctos-app .player-pompfen-item { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; color: var(--ui-text); }
+.arctos-app .player-pompfen-choice.is-selected { color: var(--ui-accent-text); background: var(--ui-accent-soft); border-color: var(--ui-accent-border); }
 .arctos-app .player-pompfen-symbol { flex-shrink: 0; line-height: 1; }
 .arctos-app .player-pompfen-symbol img { filter: var(--ui-icon-filter); }
+.arctos-app .player-pompfen-item:not(.is-selected) .player-pompfen-symbol,
+.arctos-app .player-pompfen-choice:not(.is-selected) .player-pompfen-symbol { filter: grayscale(1); opacity: .4; }
 .arctos-app .player-pompfen-item .player-pompfen-symbol { pointer-events: none; }
 @media (max-width: 575.98px) {
   .arctos-app .profile-meta > .player-pompfen-list { flex-basis: 100%; }

@@ -50,7 +50,7 @@ pub fn PlayerPompfen(
                     for option in PROFILE_POMPFEN.into_iter().filter(|pompf| selected.iter().any(|v| v == pompf.id)) {
                         {
                             rsx! {
-                                li { class:  "player-pompfen-item",
+                                li { class:  "player-pompfen-item is-selected",
                                     "data-pompfen": option.id,
                                     title: format!("{}", option.label),
                                     span { class: "visually-hidden", "Selected: {option.label}" }
