@@ -167,8 +167,8 @@ def test_footage_chunked_upload_creates_uploading_camera_and_spawns_youtube(clie
     login_as(client, footage_setup["to"])
     base = f"/_api/tournaments/{footage_setup['url']}/matches/{footage_setup['match_id']}/footage/upload"
     with (
-        patch("app.utils.user_uploads.upload_camera_to_youtube") as mocked,
-        patch("app.utils.user_uploads.threading.Thread") as thread,
+        patch("app.utils.youtube_upload.upload_camera_to_youtube") as mocked,
+        patch("app.utils.youtube_upload.threading.Thread") as thread,
     ):
         # Run the "thread" target synchronously so status transitions are observable.
         thread.side_effect = lambda target, daemon=False: type("T", (), {"start": lambda self: target()})()
@@ -263,3 +263,62 @@ def test_match_detail_serializes_camera_timepoints(client, footage_setup):
     assert cam["time_world"] == ["2026-01-01T00:00:00Z"]
     assert cam["time_video"] == [0.0]
     assert cam["url"] == YT_URL
+
+
+def _add_camera(setup, status: str, file: str | None) -> str:
+    field = Field.query.filter_by(event=setup["url"], name="Field 1").one()
+    camera = Camera(
+        match_uuid=setup["match_id"],
+        event=setup["url"],
+        field=field.id,
+        name="Cam",
+        source_type="user_upload",
+        status=status,
+        file=file,
+    )
+    db.session.add(camera)
+    db.session.commit()
+    return str(camera.uuid)
+
+
+def _retry_url(setup, camera_uuid: str) -> str:
+    return f"/_api/tournaments/{setup['url']}/matches/{setup['match_id']}/footage/{camera_uuid}/retry"
+
+
+def test_footage_retry_restarts_failed_upload(client, footage_setup):
+    login_as(client, footage_setup["to"])
+    camera_uuid = _add_camera(footage_setup, "FAILED", "static/uploads/videos/footage-cup/source.mp4")
+    with patch("app.routes.tournaments.footage.start_youtube_upload_in_background") as start_upload:
+        resp = client.post(_retry_url(footage_setup, camera_uuid))
+    assert resp.status_code == 200
+    assert Camera.query.filter_by(uuid=camera_uuid).one().status == "UPLOADING"
+    start_upload.assert_called_once()
+    assert start_upload.call_args.args[1] == camera_uuid
+
+
+@pytest.mark.parametrize(
+    ("status", "file"),
+    [("SUCCESS", None), ("UPLOADING", "static/uploads/videos/footage-cup/source.mp4"), ("FAILED", None)],
+    ids=["succeeded", "in-progress", "file-gone"],
+)
+def test_footage_retry_rejects_uploads_that_cannot_be_retried(client, footage_setup, status, file):
+    login_as(client, footage_setup["to"])
+    camera_uuid = _add_camera(footage_setup, status, file)
+    with patch("app.routes.tournaments.footage.start_youtube_upload_in_background") as start_upload:
+        resp = client.post(_retry_url(footage_setup, camera_uuid))
+    assert resp.status_code == 409
+    assert Camera.query.filter_by(uuid=camera_uuid).one().status == status
+    start_upload.assert_not_called()
+
+
+def test_footage_retry_requires_organizer(client, footage_setup):
+    camera_uuid = _add_camera(footage_setup, "FAILED", "static/uploads/videos/footage-cup/source.mp4")
+    bystander = Player(id="footage-bystander", name="Bystander", pw_hash="x")
+    db.session.add(bystander)
+    db.session.commit()
+    login_as(client, bystander)
+    with patch("app.routes.tournaments.footage.start_youtube_upload_in_background") as start_upload:
+        resp = client.post(_retry_url(footage_setup, camera_uuid))
+    assert resp.status_code in (401, 403)
+    assert Camera.query.filter_by(uuid=camera_uuid).one().status == "FAILED"
+    start_upload.assert_not_called()

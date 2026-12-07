@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shutil
+import threading
 from dataclasses import dataclass
 from os import path
 from typing import Optional
@@ -37,6 +38,8 @@ from models import Camera, Field, Match, Team, Tournament, db
 
 YOUTUBE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 YOUTUBE_UPLOAD_INIT_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
+YOUTUBE_TITLE_MAX_LENGTH = 100
+YOUTUBE_TITLE_CHARACTER_REPLACEMENTS = str.maketrans({"<": "‹", ">": "›"})
 
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _YT_HOSTS = {
@@ -188,21 +191,56 @@ def _delete_local_recording_artifacts(camera: Camera) -> None:
     )
 
 
-def _team_label_for_youtube_title(tournament_url: str, team_id: str | None, fallback: str) -> str:
-    """Prefer tournament/league registration pseudonym; else team account name; else id."""
+@dataclass(frozen=True)
+class _TeamTitleLabels:
+    name: str
+    shortname: str
+
+
+def _team_labels_for_youtube_title(
+    tournament: Tournament | None, team_id: str | None, fallback: str
+) -> _TeamTitleLabels:
+    """Prefer tournament/league registration pseudonym; else team account name; else id.
+
+    The shortname is the registration's ``shortname`` when set, else the name.
+    """
     if not team_id:
-        return fallback
-    tournament = Tournament.query.filter_by(url=tournament_url).first()
-    if not tournament:
+        return _TeamTitleLabels(name=fallback, shortname=fallback)
+    registration = team_registration_for_tournament(tournament, team_id) if tournament else None
+    if registration and registration.pseudonym:
+        name = registration.pseudonym
+    else:
         team = Team.query.get(team_id)
-        return team.name if team and team.name else team_id
-    reg = team_registration_for_tournament(tournament, team_id)
-    if reg and reg.pseudonym:
-        return reg.pseudonym
-    team = Team.query.get(team_id)
-    if team and team.name:
-        return team.name
-    return team_id
+        name = team.name if team and team.name else team_id
+    shortname = registration.shortname if registration and registration.shortname else name
+    return _TeamTitleLabels(name=name, shortname=shortname)
+
+
+def _fit_youtube_title(
+    event_name: str,
+    match_name: str,
+    team1: _TeamTitleLabels,
+    team2: _TeamTitleLabels,
+    camera_name: str,
+    field_name: str,
+) -> str:
+    """Shorten the title in stages until it fits YouTube's limit, truncating as a last resort.
+
+    YouTube rejects ``<`` and ``>`` in titles, so they become look-alike angle quotes.
+    """
+    prefix = f"[{event_name}] {match_name}"
+    candidates = [
+        candidate.translate(YOUTUBE_TITLE_CHARACTER_REPLACEMENTS)
+        for candidate in (
+            f"{prefix}: {team1.name} vs {team2.name} ({camera_name} on {field_name})",
+            f"{prefix}: {team1.shortname} vs {team2.shortname} ({camera_name} on {field_name})",
+            f"{prefix}: {team1.shortname} vs {team2.shortname} ({field_name})",
+        )
+    ]
+    for candidate in candidates:
+        if len(candidate) <= YOUTUBE_TITLE_MAX_LENGTH:
+            return candidate
+    return candidates[-1][: YOUTUBE_TITLE_MAX_LENGTH - 1] + "…"
 
 
 def _build_camera_title(camera: Camera) -> str:
@@ -213,12 +251,16 @@ def _build_camera_title(camera: Camera) -> str:
     field_obj = Field.query.get(camera.field)
     field_name = field_obj.name if field_obj else str(camera.field)
 
-    turl = match.event
-    tournament = Tournament.query.filter_by(url=turl).first()
-    event_name = (tournament.name if tournament and tournament.name else turl).strip()
-    t1 = _team_label_for_youtube_title(turl, match.team1, "T1")
-    t2 = _team_label_for_youtube_title(turl, match.team2, "T2")
-    return f"[{event_name}] {match.name}: {t1} vs {t2} ({camera.name} on {field_name})"
+    tournament = Tournament.query.filter_by(url=match.event).first()
+    event_name = (tournament.name if tournament and tournament.name else match.event).strip()
+    return _fit_youtube_title(
+        event_name=event_name,
+        match_name=match.name,
+        team1=_team_labels_for_youtube_title(tournament, match.team1, "T1"),
+        team2=_team_labels_for_youtube_title(tournament, match.team2, "T2"),
+        camera_name=camera.name,
+        field_name=field_name,
+    )
 
 
 def _youtube_init_request(
@@ -423,3 +465,13 @@ def upload_camera_to_youtube(camera_uuid: str) -> None:
             camera_uuid,
             _recording_artifact_dir_abs(camera),
         )
+
+
+def start_youtube_upload_in_background(app, camera_uuid: str) -> None:
+    """Run :func:`upload_camera_to_youtube` on a daemon thread inside ``app``'s context."""
+
+    def run_upload() -> None:
+        with app.app_context():
+            upload_camera_to_youtube(camera_uuid)
+
+    threading.Thread(target=run_upload, daemon=True).start()
