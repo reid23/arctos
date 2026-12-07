@@ -17,8 +17,9 @@ fn youtube_href(link: &str) -> String {
 pub fn ManageFootage(url: String) -> Element {
     let mut query = use_signal(|| String::new());
     let refresh = use_signal(|| 0u32);
-    let delete_error = use_signal(|| None::<String>);
+    let action_error = use_signal(|| None::<String>);
     let mut deleting = use_signal(|| None::<String>);
+    let mut retrying = use_signal(|| None::<String>);
 
     let url_for_data = url.clone();
     let data = use_resource(move || {
@@ -59,7 +60,7 @@ pub fn ManageFootage(url: String) -> Element {
                 }
             }
 
-            if let Some(err) = delete_error() {
+            if let Some(err) = action_error() {
                 div { class: "alert alert-danger", role: "alert", "{err}" }
             }
 
@@ -119,23 +120,52 @@ pub fn ManageFootage(url: String) -> Element {
                                                     }
                                                 }
                                                 td { class: "table-nowrap",
+                                                    if cam.status == "FAILED" {
+                                                        button {
+                                                            class: "btn btn-sm btn-outline-primary me-2",
+                                                            disabled: deleting().is_some() || retrying().is_some(),
+                                                            onclick: {
+                                                                let u = url.clone();
+                                                                let match_uuid = cam.match_uuid.clone();
+                                                                let uuid = cam.uuid.clone();
+                                                                let mut action_error_sig = action_error;
+                                                                let mut refresh_sig = refresh;
+                                                                move |_| {
+                                                                    if deleting().is_some() || retrying().is_some() { return; }
+                                                                    action_error_sig.set(None);
+                                                                    retrying.set(Some(uuid.clone()));
+                                                                    let u = u.clone();
+                                                                    let match_uuid = match_uuid.clone();
+                                                                    let uuid = uuid.clone();
+                                                                    spawn(async move {
+                                                                        match api::retry_match_footage_upload(&u, &match_uuid, &uuid).await {
+                                                                            Ok(()) => refresh_sig.set(refresh_sig() + 1),
+                                                                            Err(e) => action_error_sig.set(Some(e)),
+                                                                        }
+                                                                        retrying.set(None);
+                                                                    });
+                                                                }
+                                                            },
+                                                            if retrying().as_deref() == Some(cam.uuid.as_str()) { "Retrying…" } else { "Retry upload" }
+                                                        }
+                                                    }
                                                     button {
                                                         class: "btn btn-sm btn-outline-danger",
-                                                        disabled: deleting().is_some(),
+                                                        disabled: deleting().is_some() || retrying().is_some(),
                                                         onclick: {
                                                             let u = url.clone();
                                                             let match_uuid = cam.match_uuid.clone();
                                                             let uuid = cam.uuid.clone();
                                                             let description = format!("Delete footage from camera ‘{}’ for match ‘{}’? This cannot be undone.", cam.camera_name, cam.match_name);
-                                                            let mut delete_error_sig = delete_error;
+                                                            let mut action_error_sig = action_error;
                                                             let mut refresh_sig = refresh;
                                                             move |_| {
-                                                                if deleting().is_some() { return; }
+                                                                if deleting().is_some() || retrying().is_some() { return; }
                                                                 #[cfg(target_arch = "wasm32")]
                                                                 if !web_sys::window().and_then(|window| window.confirm_with_message(&description).ok()).unwrap_or(false) {
                                                                     return;
                                                                 }
-                                                                delete_error_sig.set(None);
+                                                                action_error_sig.set(None);
                                                                 deleting.set(Some(uuid.clone()));
                                                                 let u = u.clone();
                                                                 let match_uuid = match_uuid.clone();
@@ -143,7 +173,7 @@ pub fn ManageFootage(url: String) -> Element {
                                                                 spawn(async move {
                                                                     match api::delete_match_footage(&u, &match_uuid, &uuid).await {
                                                                         Ok(()) => refresh_sig.set(refresh_sig() + 1),
-                                                                        Err(e) => delete_error_sig.set(Some(e)),
+                                                                        Err(e) => action_error_sig.set(Some(e)),
                                                                     }
                                                                     deleting.set(None);
                                                                 });

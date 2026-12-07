@@ -2779,6 +2779,35 @@ pub async fn list_event_footage(
     response_json(r).await
 }
 
+pub async fn retry_match_footage_upload(
+    tournament_url: &str,
+    match_id: &str,
+    camera_uuid: &str,
+) -> Result<(), String> {
+    let c = client();
+    let r = with_credentials(c.post(format!(
+        "{}/_api/tournaments/{}/matches/{}/footage/{}/retry",
+        base(),
+        tournament_url,
+        match_id,
+        camera_uuid
+    )))
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let data: Value = response_json(r).await?;
+    if data.get("success").and_then(|v| v.as_bool()) == Some(true) {
+        Ok(())
+    } else {
+        Err(data
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Unknown error")
+            .to_string())
+    }
+}
+
 pub async fn delete_match_footage(
     tournament_url: &str,
     match_id: &str,
