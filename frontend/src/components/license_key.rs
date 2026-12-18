@@ -1,6 +1,6 @@
 //! Voluntary license entry for event and league settings.
 
-use super::Modal;
+use super::{ConfirmDialog, Modal};
 use super::event_header::EventLicenseStatus;
 use crate::Route;
 use crate::api;
@@ -93,6 +93,7 @@ pub fn LicenseKeySection(
         allowance_now.set(team_allowance);
     }
     let mut help_open = use_signal(|| false);
+    let mut confirming_removal = use_signal(|| false);
     let license_status = try_use_context::<EventLicenseStatus>();
     let purchase = if kind == "league" {
         format!("You can buy a license to use Arctos for a league for {price} per registered team.")
@@ -131,31 +132,38 @@ pub fn LicenseKeySection(
                         r#type: "button",
                         class: "btn btn-sm btn-outline-secondary mt-2",
                         disabled: busy(),
-                        onclick: move |_| {
-                            let message = format!("Remove this license from this {noun}? The key can then be entered on a different {noun}.");
-                            let confirmed = web_sys::window()
-                                .and_then(|window| window.confirm_with_message(&message).ok())
-                                .unwrap_or(false);
-                            if !confirmed || busy() { return; }
-                            busy.set(true);
-                            error.set(None);
-                            let kind = kind.clone();
-                            let target_url = target_url.clone();
-                            spawn(async move {
-                                match api::clear_license(&kind, &target_url).await {
-                                    Ok(()) => {
-                                        licensed_now.set(false);
-                                        allowance_now.set(None);
-                                        if let Some(EventLicenseStatus(mut status)) = license_status {
-                                            status.set(false);
-                                        }
-                                    }
-                                    Err(message) => error.set(Some(message)),
-                                }
-                                busy.set(false);
-                            });
-                        },
+                        onclick: move |_| confirming_removal.set(true),
                         "Remove license"
+                    }
+                    if confirming_removal() {
+                        ConfirmDialog {
+                            id: "remove-license-confirm",
+                            title: "Remove license?",
+                            message: format!("Remove this license from this {noun}? The key can then be entered on a different {noun}."),
+                            confirm_label: "Remove license",
+                            on_cancel: move |_| confirming_removal.set(false),
+                            on_confirm: move |_| {
+                                confirming_removal.set(false);
+                                if busy() { return; }
+                                busy.set(true);
+                                error.set(None);
+                                let kind = kind.clone();
+                                let target_url = target_url.clone();
+                                spawn(async move {
+                                    match api::clear_license(&kind, &target_url).await {
+                                        Ok(()) => {
+                                            licensed_now.set(false);
+                                            allowance_now.set(None);
+                                            if let Some(EventLicenseStatus(mut status)) = license_status {
+                                                status.set(false);
+                                            }
+                                        }
+                                        Err(message) => error.set(Some(message)),
+                                    }
+                                    busy.set(false);
+                                });
+                            },
+                        }
                     }
                     if let Some(message) = error() {
                         div { class: "alert alert-danger mt-2 mb-0", role: "alert", "{message}" }

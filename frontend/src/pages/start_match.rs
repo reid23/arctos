@@ -1,5 +1,5 @@
 use crate::api;
-use crate::components::{Modal, PenaltyDisplay};
+use crate::components::{ConfirmDialog, Modal, PenaltyDisplay};
 use crate::types::StartMatchPlayer;
 use crate::Route;
 use dioxus::prelude::*;
@@ -65,7 +65,38 @@ pub fn StartMatch(url: String, match_id: String) -> Element {
     let mut submit_error = use_signal(|| None::<String>);
     let mut submitting = use_signal(|| false);
     let navigator = use_navigator();
+    let mut confirming_empty_start = use_signal(|| None::<String>);
     let submit_url = url.clone();
+    // Use route param for POST so backend receives the same id we navigated to
+    let route_match_id_for_submit = match_id.clone();
+    let start_match_now = use_callback(move |_: ()| {
+        submitting.set(true);
+        let nav = navigator.clone();
+        let team1_players: Vec<String> = team1_selected().iter().cloned().collect();
+        let team2_players: Vec<String> = team2_selected().iter().cloned().collect();
+        let match_notes = match_notes().clone();
+        let u = submit_url.clone();
+        let match_id_for_req = route_match_id_for_submit.clone();
+        spawn(async move {
+            let req = crate::types::StartMatchRequest {
+                match_id: match_id_for_req,
+                team1_players,
+                team2_players,
+                match_notes,
+                stones_per_set: None,
+            };
+            match api::start_match(&u, &req).await {
+                Ok(resp) => {
+                    nav.push(Route::RunMatch {
+                        url: u.clone(),
+                        match_id: resp.match_id.clone(),
+                    });
+                }
+                Err(error) => submit_error.set(Some(format!("The match could not start. {error}"))),
+            }
+            submitting.set(false);
+        });
+    });
     let notes_url_team1 = url.clone();
     let notes_url_team2 = url.clone();
     let schedule_url = url.clone();
@@ -120,8 +151,6 @@ pub fn StartMatch(url: String, match_id: String) -> Element {
                     .map(|p| !p.paid)
                     .unwrap_or(false)
             });
-            // Use route param for POST so backend receives the same id we navigated to
-            let route_match_id_for_submit = match_id.clone();
             let all_players_team1 = d.all_players.clone();
             let all_players_team2 = d.all_players.clone();
             let start_reasons = start_blocking_reasons([
@@ -191,55 +220,18 @@ pub fn StartMatch(url: String, match_id: String) -> Element {
                                             submit_error.set(Some("Resolve payment for the selected players before starting.".to_string()));
                                             return;
                                         }
-                                        #[cfg(target_arch = "wasm32")]
-                                        {
-                                            if team1_count == 0 || team2_count == 0 {
-                                                let mut message = "".to_string();
-                                                if team1_count == 0 && team2_count == 0 {
-                                                    message.push_str("Both teams have zero players. ");
-                                                } else if team1_count == 0 {
-                                                    message.push_str("Team 1 has zero players. ");
-                                                } else {
-                                                    message.push_str("Team 2 has zero players. ");
-                                                }
-                                                message
-                                                    .push_str(
-                                                        "This typically only happens if a team doesn't show up. Are you sure you want to start the match?",
-                                                    );
-                                                if let Some(window) = web_sys::window() {
-                                                    let ok = window.confirm_with_message(&message).unwrap_or(false);
-                                                    if !ok {
-                                                        return;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        submitting.set(true);
-                                        let nav = navigator.clone();
-                                        let team1_players: Vec<String> = team1_selected().iter().cloned().collect();
-                                        let team2_players: Vec<String> = team2_selected().iter().cloned().collect();
-                                        let match_notes = match_notes().clone();
-                                        let u = submit_url.clone();
-                                        let match_id_for_req = route_match_id_for_submit.clone();
-                                        spawn(async move {
-                                            let req = crate::types::StartMatchRequest {
-                                                match_id: match_id_for_req,
-                                                team1_players,
-                                                team2_players,
-                                                match_notes,
-                                                stones_per_set: None,
+                                        if team1_count == 0 || team2_count == 0 {
+                                            let empty_teams = if team1_count == 0 && team2_count == 0 {
+                                                "Both teams have zero players."
+                                            } else if team1_count == 0 {
+                                                "Team 1 has zero players."
+                                            } else {
+                                                "Team 2 has zero players."
                                             };
-                                            match api::start_match(&u, &req).await {
-                                                Ok(resp) => {
-                                                    nav.push(Route::RunMatch {
-                                                        url: u.clone(),
-                                                        match_id: resp.match_id.clone(),
-                                                    });
-                                                }
-                                                Err(error) => submit_error.set(Some(format!("The match could not start. {error}"))),
-                                            }
-                                            submitting.set(false);
-                                        });
+                                            confirming_empty_start.set(Some(format!("{empty_teams} This typically only happens if a team doesn't show up. Are you sure you want to start the match?")));
+                                            return;
+                                        }
+                                        start_match_now.call(());
                                     },
                                     fieldset { class: "live-match-fields", disabled: submitting(),
                                     input {
@@ -652,6 +644,21 @@ pub fn StartMatch(url: String, match_id: String) -> Element {
                                     div { class: "modal-footer",
                                         button { r#type: "button", class: "btn btn-secondary", onclick: move |_| penalty_desc_modal.set(None), "Close" }
                                     }
+                        }
+                    }
+                    if let Some(message) = confirming_empty_start() {
+                        ConfirmDialog {
+                            id: "start-empty-match-confirm",
+                            title: "Start match?",
+                            message,
+                            confirm_label: "Start match",
+                            destructive: false,
+                            on_cancel: move |_| confirming_empty_start.set(None),
+                            on_confirm: move |_| {
+                                confirming_empty_start.set(None);
+                                if submitting() { return; }
+                                start_match_now.call(());
+                            },
                         }
                     }
             } else {
