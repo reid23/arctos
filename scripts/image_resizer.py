@@ -29,9 +29,9 @@ def main():
         # some jpegs have transparency
         # so save tmp to .png and then mv over to .jpg to convserve file name
         if path.endswith(".jpg") and image.mode in ("RGBA", "P"):
-            image = image.convert("RGB")
-
-        image.save(path)
+            image.save(path, "PNG")
+        else:
+            image.save(path)
 
 
 def resize_dir(dir_path: str) -> list[tuple[Image, str]]:
