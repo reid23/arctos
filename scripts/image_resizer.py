@@ -1,8 +1,11 @@
-"""
-This resizes all images within the static/uploads to a 512 by 512 or lower resolution to reduce file size in static/uploads and uploads/profiles
+"""This resizes all images within the static/uploads to a 512 by 512 or lower resolution to reduce file size in static/uploads and uploads/profiles
+
+uv run python scripts/image_resizer.py from the root of the repository
 
 In an update anything that is in static/uploads/[team | player]-[hash] is already compressed to 512x512 or lower so they will not be touched
 Another script should be written such that all images follow the above format for consistent but that requires DB edits
+
+THIS IS DESTRUCTIVE as it crops and resizes images and replaces them
 """
 
 import glob
