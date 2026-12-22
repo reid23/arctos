@@ -1,5 +1,5 @@
 use crate::api;
-use crate::components::{EventTab, EventTabs, Modal, PenaltyDisplay, ProfileHeader, ProfileBio};
+use crate::components::{ConfirmDialog, EventTab, EventTabs, Modal, PenaltyDisplay, ProfileHeader, ProfileBio};
 use crate::components::{PaymentStatusBadge, RecordTimestamp, RegistrationStatusBadge, WaiverStatusBadge};
 use crate::types::{NoteMatchInfo, PlayerInjury, PlayerNoteItem};
 use crate::Route;
@@ -110,6 +110,7 @@ pub fn PlayerProfile(id: Signal<String>, tab: String) -> Element {
     let val = data.value();
     let mut injury_error = use_signal(|| None::<String>);
     let mut injury_saving = use_signal(|| false);
+    let mut confirming_injury_delete = use_signal(|| None::<usize>);
     let mut penalty_desc_modal = use_signal(|| None::<String>);
 
     use_effect(move || {
@@ -531,31 +532,35 @@ pub fn PlayerProfile(id: Signal<String>, tab: String) -> Element {
                                                                         button {
                                                                             class: "btn btn-outline-danger btn-sm",
                                                                             "type": "button",
-                                                                            onclick: move |_| {
-                                                                                let player_id = player_id_for_delete.clone();
-                                                                                async move {
-                                                                                    if !web_sys::window()
-                                                                                        .unwrap()
-                                                                                        .confirm_with_message("Delete this injury?")
-                                                                                        .unwrap_or(false)
-                                                                                    {
-                                                                                        return;
-                                                                                    }
-                                                                                    injury_saving.set(true);
-                                                                                    injury_error.set(None);
-                                                                                    let injury_id = injuries_state.read().get(idx).and_then(|row| row.id);
-                                                                                    if let Some(id) = injury_id {
-                                                                                        match api::delete_injury(&player_id, id).await {
-                                                                                            Ok(_) => {
-                                                                                                injuries_state.write().remove(idx);
-                                                                                            }
-                                                                                            Err(e) => injury_error.set(Some(e)),
-                                                                                        }
-                                                                                    }
-                                                                                    injury_saving.set(false);
-                                                                                }
-                                                                            },
+                                                                            onclick: move |_| confirming_injury_delete.set(Some(idx)),
                                                                             "Delete"
+                                                                        }
+                                                                        if confirming_injury_delete() == Some(idx) {
+                                                                            ConfirmDialog {
+                                                                                id: "delete-injury-confirm",
+                                                                                title: "Delete injury?",
+                                                                                message: "Delete this injury?",
+                                                                                confirm_label: "Delete injury",
+                                                                                on_cancel: move |_| confirming_injury_delete.set(None),
+                                                                                on_confirm: move |_| {
+                                                                                    confirming_injury_delete.set(None);
+                                                                                    let player_id = player_id_for_delete.clone();
+                                                                                    spawn(async move {
+                                                                                        injury_saving.set(true);
+                                                                                        injury_error.set(None);
+                                                                                        let injury_id = injuries_state.read().get(idx).and_then(|row| row.id);
+                                                                                        if let Some(id) = injury_id {
+                                                                                            match api::delete_injury(&player_id, id).await {
+                                                                                                Ok(_) => {
+                                                                                                    injuries_state.write().remove(idx);
+                                                                                                }
+                                                                                                Err(e) => injury_error.set(Some(e)),
+                                                                                            }
+                                                                                        }
+                                                                                        injury_saving.set(false);
+                                                                                    });
+                                                                                },
+                                                                            }
                                                                         }
                                                                     }
                                                                 }

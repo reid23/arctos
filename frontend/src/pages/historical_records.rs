@@ -1,6 +1,6 @@
 use crate::Route;
 use crate::api;
-use crate::components::{TeamSelectionField, ToolPageHeader};
+use crate::components::{ConfirmDialog, TeamSelectionField, ToolPageHeader};
 use crate::types::{
     HistoricalMatch, HistoricalMatchInput, HistoricalPoint, HistoricalRecordsResponse,
     HistoricalTeam, MatchSetupData, TeamOption,
@@ -17,12 +17,6 @@ const SETS: &str = "SETS";
 const STONES: &str = "STONES";
 
 type Records = Signal<Option<HistoricalRecordsResponse>>;
-
-fn confirm(message: &str) -> bool {
-    web_sys::window()
-        .and_then(|window| window.confirm_with_message(message).ok())
-        .unwrap_or(false)
-}
 
 fn date_only(iso: &str) -> &str {
     iso.split('T').next().unwrap_or(iso)
@@ -609,8 +603,10 @@ fn MatchEntryCard(
     let mut editing = editing;
     let mut error = use_signal(|| None::<String>);
     let mut saving = use_signal(|| false);
+    let mut confirming_new_teams = use_signal(|| None::<Vec<String>>);
+    let mut confirming_discard = use_signal(|| false);
 
-    let save = use_callback(move |_: ()| {
+    let save = use_callback(move |new_teams_confirmed: bool| {
         if saving() {
             return;
         }
@@ -635,12 +631,8 @@ fn MatchEntryCard(
             return;
         }
         let new_team_names = current.unknown_team_names(&snapshot.teams);
-        if !new_team_names.is_empty()
-            && !confirm(&format!(
-                "These teams are not in this tournament yet. Add them?\n\n{}",
-                new_team_names.join("\n")
-            ))
-        {
+        if !new_team_names.is_empty() && !new_teams_confirmed {
+            confirming_new_teams.set(Some(new_team_names));
             return;
         }
         let url = url.clone();
@@ -673,6 +665,13 @@ fn MatchEntryCard(
             }
             saving.set(false);
         });
+    });
+
+    let discard_edit = use_callback(move |_: ()| {
+        let matches = records().map(|response| response.matches).unwrap_or_default();
+        draft.set(MatchDraft::new(next_match_name(&matches), carried_set_type(&matches)));
+        editing.set(None);
+        error.set(None);
     });
 
     let Some(data) = records() else {
@@ -713,10 +712,10 @@ fn MatchEntryCard(
                     #[cfg(target_arch = "wasm32")]
                     spawn(async move {
                         gloo_timers::future::TimeoutFuture::new(0).await;
-                        save.call(());
+                        save.call(false);
                     });
                     #[cfg(not(target_arch = "wasm32"))]
-                    save.call(());
+                    save.call(false);
                 }
             },
             div { class: "edit-section-heading d-flex justify-content-between align-items-center",
@@ -891,7 +890,7 @@ fn MatchEntryCard(
                     button {
                         class: "btn btn-primary",
                         disabled: saving(),
-                        onclick: move |_| save.call(()),
+                        onclick: move |_| save.call(false),
                         if saving() {
                             "Saving..."
                         } else if editing_name.is_some() {
@@ -905,19 +904,43 @@ fn MatchEntryCard(
                             class: "btn btn-outline-secondary",
                             onclick: move |_| {
                                 let matches = records().map(|response| response.matches).unwrap_or_default();
-                                if has_unsaved_changes(&draft(), editing().as_deref(), &matches)
-                                    && !confirm("Discard your changes to this match?")
-                                {
-                                    return;
+                                if has_unsaved_changes(&draft(), editing().as_deref(), &matches) {
+                                    confirming_discard.set(true);
+                                } else {
+                                    discard_edit.call(());
                                 }
-                                draft.set(MatchDraft::new(next_match_name(&matches), carried_set_type(&matches)));
-                                editing.set(None);
-                                error.set(None);
                             },
                             "Cancel"
                         }
                     }
                 }
+            }
+        }
+        if let Some(new_team_names) = confirming_new_teams() {
+            ConfirmDialog {
+                id: "add-historical-teams-confirm",
+                title: "Add new teams?",
+                message: format!("These teams are not in this tournament yet. Add them?\n\n{}", new_team_names.join("\n")),
+                confirm_label: "Add teams and save",
+                destructive: false,
+                on_cancel: move |_| confirming_new_teams.set(None),
+                on_confirm: move |_| {
+                    confirming_new_teams.set(None);
+                    save.call(true);
+                },
+            }
+        }
+        if confirming_discard() {
+            ConfirmDialog {
+                id: "discard-historical-edit-confirm",
+                title: "Discard changes?",
+                message: "Discard your changes to this match?",
+                confirm_label: "Discard changes",
+                on_cancel: move |_| confirming_discard.set(false),
+                on_confirm: move |_| {
+                    confirming_discard.set(false);
+                    discard_edit.call(());
+                },
             }
         }
     }
@@ -935,6 +958,35 @@ fn MatchListCard(
     let mut editing = editing;
     let mut filter = use_signal(String::new);
     let mut error = use_signal(|| None::<String>);
+    let mut confirming_switch = use_signal(|| None::<String>);
+    let mut confirming_delete = use_signal(|| None::<(String, String)>);
+
+    let select_match = use_callback(move |uuid: String| {
+        let Some(snapshot) = records() else { return };
+        if let Some(selected) = snapshot.matches.iter().find(|candidate| candidate.uuid == uuid) {
+            draft.set(MatchDraft::from_match(selected));
+            editing.set(Some(uuid));
+            focus_and_select(MATCH_NAME_INPUT_ID);
+        }
+    });
+
+    let url_for_delete = url.clone();
+    let delete_match = use_callback(move |uuid: String| {
+        let url = url_for_delete.clone();
+        spawn(async move {
+            match api::historical_delete_match(&url, &uuid).await {
+                Ok(response) => {
+                    error.set(None);
+                    if editing().as_deref() == Some(uuid.as_str()) {
+                        draft.set(MatchDraft::new(next_match_name(&response.matches), carried_set_type(&response.matches)));
+                        editing.set(None);
+                    }
+                    records.set(Some(response));
+                }
+                Err(message) => error.set(Some(message)),
+            }
+        });
+    });
 
     let Some(data) = records() else {
         return rsx! {};
@@ -996,7 +1048,6 @@ fn MatchListCard(
                                     let uuid = existing.uuid.clone();
                                     let uuid_for_delete = existing.uuid.clone();
                                     let match_name = existing.name.clone();
-                                    let url = url.clone();
                                     let is_editing = editing().as_deref() == Some(existing.uuid.as_str());
                                     let team1_won = existing.winner.as_deref() == Some(TEAM1);
                                     let team2_won = existing.winner.as_deref() == Some(TEAM2);
@@ -1017,15 +1068,10 @@ fn MatchListCard(
                                             title: "Edit this match",
                                             onclick: move |_| {
                                                 let Some(snapshot) = records() else { return };
-                                                if has_unsaved_changes(&draft(), editing().as_deref(), &snapshot.matches)
-                                                    && !confirm("Discard the match you're entering?")
-                                                {
-                                                    return;
-                                                }
-                                                if let Some(selected) = snapshot.matches.iter().find(|candidate| candidate.uuid == uuid) {
-                                                    draft.set(MatchDraft::from_match(selected));
-                                                    editing.set(Some(uuid.clone()));
-                                                    focus_and_select(MATCH_NAME_INPUT_ID);
+                                                if has_unsaved_changes(&draft(), editing().as_deref(), &snapshot.matches) {
+                                                    confirming_switch.set(Some(uuid.clone()));
+                                                } else {
+                                                    select_match.call(uuid.clone());
                                                 }
                                             },
                                             td { class: "fw-semibold", "{existing.name}" }
@@ -1059,24 +1105,7 @@ fn MatchListCard(
                                                     title: "Delete match",
                                                     onclick: move |ev| {
                                                         ev.stop_propagation();
-                                                        if !confirm(&format!("Delete {match_name}? This cannot be undone.")) {
-                                                            return;
-                                                        }
-                                                        let url = url.clone();
-                                                        let uuid = uuid_for_delete.clone();
-                                                        spawn(async move {
-                                                            match api::historical_delete_match(&url, &uuid).await {
-                                                                Ok(response) => {
-                                                                    error.set(None);
-                                                                    if editing().as_deref() == Some(uuid.as_str()) {
-                                                                        draft.set(MatchDraft::new(next_match_name(&response.matches), carried_set_type(&response.matches)));
-                                                                        editing.set(None);
-                                                                    }
-                                                                    records.set(Some(response));
-                                                                }
-                                                                Err(message) => error.set(Some(message)),
-                                                            }
-                                                        });
+                                                        confirming_delete.set(Some((uuid_for_delete.clone(), match_name.clone())));
                                                     },
                                                     i { class: "fas fa-trash" }
                                                 }
@@ -1088,6 +1117,32 @@ fn MatchListCard(
                         }
                     }
                 }
+            }
+        }
+        if let Some(uuid) = confirming_switch() {
+            ConfirmDialog {
+                id: "switch-historical-match-confirm",
+                title: "Discard changes?",
+                message: "Discard the match you're entering?",
+                confirm_label: "Discard changes",
+                on_cancel: move |_| confirming_switch.set(None),
+                on_confirm: move |_| {
+                    confirming_switch.set(None);
+                    select_match.call(uuid.clone());
+                },
+            }
+        }
+        if let Some((uuid, match_name)) = confirming_delete() {
+            ConfirmDialog {
+                id: "delete-historical-match-confirm",
+                title: "Delete match?",
+                message: format!("Delete {match_name}? This cannot be undone."),
+                confirm_label: "Delete match",
+                on_cancel: move |_| confirming_delete.set(None),
+                on_confirm: move |_| {
+                    confirming_delete.set(None);
+                    delete_match.call(uuid.clone());
+                },
             }
         }
     }
@@ -1215,6 +1270,8 @@ fn TeamRow(
     let mut error = error;
     let mut rename_text = use_signal(|| team.name.clone());
     let mut rename_shortname = use_signal(|| team.shortname.clone().unwrap_or_default());
+    let mut confirming_unclaim = use_signal(|| false);
+    let mut confirming_remove = use_signal(|| false);
 
     let url_for_rename = url.clone();
     let team_id_for_rename = team.id.clone();
@@ -1355,24 +1412,7 @@ fn TeamRow(
                             button {
                                 class: "btn btn-outline-warning",
                                 title: "Put this spot back on an unclaimed team. Results and the roster stay with the spot.",
-                                onclick: move |_| {
-                                    if !confirm(&format!(
-                                        "Un-claim {team_name_for_unclaim}? The results stay, listed again as an unclaimed team."
-                                    )) {
-                                        return;
-                                    }
-                                    let url = url_for_unclaim.clone();
-                                    let team_id = team_id_for_unclaim.clone();
-                                    spawn(async move {
-                                        match api::historical_unclaim_team(&url, &team_id).await {
-                                            Ok(response) => {
-                                                records.set(Some(response));
-                                                error.set(None);
-                                            }
-                                            Err(message) => error.set(Some(message)),
-                                        }
-                                    });
-                                },
+                                onclick: move |_| confirming_unclaim.set(true),
                                 i { class: "fas fa-unlink" }
                             }
                         }
@@ -1400,22 +1440,7 @@ fn TeamRow(
                             class: "btn btn-outline-danger",
                             disabled: !can_remove,
                             title: if can_remove { "Remove from tournament" } else { "Used in matches; delete those first" },
-                            onclick: move |_| {
-                                if !confirm(&format!("Remove {team_name_for_remove} from this tournament?")) {
-                                    return;
-                                }
-                                let url = url_for_remove.clone();
-                                let team_id = team_id_for_remove.clone();
-                                spawn(async move {
-                                    match api::historical_remove_team(&url, &team_id).await {
-                                        Ok(response) => {
-                                            records.set(Some(response));
-                                            error.set(None);
-                                        }
-                                        Err(message) => error.set(Some(message)),
-                                    }
-                                });
-                            },
+                            onclick: move |_| confirming_remove.set(true),
                             i { class: "fas fa-trash" }
                         }
                     }
@@ -1482,6 +1507,52 @@ fn TeamRow(
                         inviting,
                     }
                 }
+            }
+        }
+        if confirming_unclaim() {
+            ConfirmDialog {
+                id: "unclaim-historical-team-confirm",
+                title: "Un-claim team?",
+                message: format!("Un-claim {team_name_for_unclaim}? The results stay, listed again as an unclaimed team."),
+                confirm_label: "Un-claim",
+                on_cancel: move |_| confirming_unclaim.set(false),
+                on_confirm: move |_| {
+                    confirming_unclaim.set(false);
+                    let url = url_for_unclaim.clone();
+                    let team_id = team_id_for_unclaim.clone();
+                    spawn(async move {
+                        match api::historical_unclaim_team(&url, &team_id).await {
+                            Ok(response) => {
+                                records.set(Some(response));
+                                error.set(None);
+                            }
+                            Err(message) => error.set(Some(message)),
+                        }
+                    });
+                },
+            }
+        }
+        if confirming_remove() {
+            ConfirmDialog {
+                id: "remove-historical-team-confirm",
+                title: "Remove team?",
+                message: format!("Remove {team_name_for_remove} from this tournament?"),
+                confirm_label: "Remove team",
+                on_cancel: move |_| confirming_remove.set(false),
+                on_confirm: move |_| {
+                    confirming_remove.set(false);
+                    let url = url_for_remove.clone();
+                    let team_id = team_id_for_remove.clone();
+                    spawn(async move {
+                        match api::historical_remove_team(&url, &team_id).await {
+                            Ok(response) => {
+                                records.set(Some(response));
+                                error.set(None);
+                            }
+                            Err(message) => error.set(Some(message)),
+                        }
+                    });
+                },
             }
         }
     }

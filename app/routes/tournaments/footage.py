@@ -2,7 +2,7 @@
 
 Session-authenticated wrappers around
 :class:`~app.services.footage_service.FootageService`, plus the footage
-list/delete endpoints behind the Manage Footage page.
+list/delete/retry endpoints behind the Manage Footage page.
 """
 
 from flask import request, jsonify, current_app
@@ -18,6 +18,7 @@ from app.services.dual_write import get_camera_timepoint_arrays, set_camera_time
 from app.services.footage_service import FootageService
 from app.utils.decorators import require_tournament_organizer
 from app.utils.result_helpers import public_error_message
+from app.utils.youtube_upload import start_youtube_upload_in_background
 
 from . import bp
 
@@ -131,6 +132,25 @@ def delete_match_footage(tournament_url: str, match_id: str, camera_uuid: str):
     set_camera_timepoints(cam, [], [])
     db.session.delete(cam)
     db.session.commit()
+    return jsonify({"success": True})
+
+
+@bp.route("/tournaments/<tournament_url>/matches/<match_id>/footage/<camera_uuid>/retry", methods=["POST"])
+@require_tournament_organizer()
+def retry_match_footage_upload(tournament_url: str, match_id: str, camera_uuid: str):
+    """Restart the YouTube upload for a camera whose upload failed."""
+    cam = Camera.query.filter_by(uuid=camera_uuid, event=tournament_url, match_uuid=match_id).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+    if cam.status != "FAILED":
+        return jsonify({"error": "Only failed uploads can be retried"}), 409
+    if not cam.file:
+        return jsonify({"error": "The original recording is no longer on the server"}), 409
+    claimed = Camera.query.filter_by(uuid=cam.uuid, status="FAILED").update({"status": "UPLOADING"})
+    db.session.commit()
+    if not claimed:
+        return jsonify({"error": "This upload is already being retried"}), 409
+    start_youtube_upload_in_background(current_app._get_current_object(), str(cam.uuid))  # type: ignore[attr-defined]
     return jsonify({"success": True})
 
 

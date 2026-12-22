@@ -1,5 +1,5 @@
 use crate::api;
-use crate::components::{BannerAccountKind, BannerUpload, EventBannerPhoto, LeaguePenaltyTypesTable, LicenseKeySection, OnlinePaymentsCard, SettingsSaveActions, SettingsSaveJump, ToolPageHeader};
+use crate::components::{BannerAccountKind, BannerUpload, ConfirmDialog, EventBannerPhoto, LeaguePenaltyTypesTable, LicenseKeySection, OnlinePaymentsCard, SettingsSaveActions, SettingsSaveJump, ToolPageHeader};
 use crate::types::ToEntry;
 use crate::Route;
 use dioxus::prelude::*;
@@ -47,6 +47,9 @@ fn LeagueToRow(
 ) -> Element {
     let url_remove = league_url.clone();
     let mut data_remove = data.clone();
+    let mut confirming_removal = use_signal(|| false);
+    let removal_message = format!("Are you sure you want to remove {} as a league organizer?", to_entry.user_name);
+    let to_id = to_entry.id;
     rsx! {
         li { class: "list-group-item d-flex justify-content-between align-items-center",
             div {
@@ -63,30 +66,34 @@ fn LeagueToRow(
                 button {
                     r#type: "button",
                     class: "btn btn-sm btn-outline-danger",
-                    onclick: move |_| {
-                        let to_id = to_entry.id;
-                        let to_name = to_entry.user_name.clone();
-                        let url_clone = url_remove.clone();
-                        let msg = format!("Are you sure you want to remove {} as a league organizer?", to_name);
-                        let ok = web_sys::window()
-                            .and_then(|w| w.confirm_with_message(&msg).ok())
-                            .unwrap_or(false);
-                        if !ok { return; }
-                        to_error.set(None);
-                        spawn(async move {
-                            match api::remove_league_to(&url_clone, to_id).await {
-                                Ok(res) => {
-                                    if res.success {
-                                        data_remove.restart();
-                                    } else if let Some(e) = res.error {
-                                        to_error.set(Some(e));
-                                    }
-                                }
-                                Err(e) => { to_error.set(Some(e)); }
-                            }
-                        });
-                    },
+                    onclick: move |_| confirming_removal.set(true),
                     "Remove"
+                }
+                if confirming_removal() {
+                    ConfirmDialog {
+                        id: "remove-organizer-confirm",
+                        title: "Remove organizer?",
+                        message: removal_message,
+                        confirm_label: "Remove",
+                        on_cancel: move |_| confirming_removal.set(false),
+                        on_confirm: move |_| {
+                            confirming_removal.set(false);
+                            let url_clone = url_remove.clone();
+                            to_error.set(None);
+                            spawn(async move {
+                                match api::remove_league_to(&url_clone, to_id).await {
+                                    Ok(res) => {
+                                        if res.success {
+                                            data_remove.restart();
+                                        } else if let Some(e) = res.error {
+                                            to_error.set(Some(e));
+                                        }
+                                    }
+                                    Err(e) => { to_error.set(Some(e)); }
+                                }
+                            });
+                        },
+                    }
                 }
             } else { }
         }
