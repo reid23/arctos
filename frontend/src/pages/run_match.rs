@@ -1,5 +1,5 @@
 use crate::api;
-use crate::components::{Modal, ModalSize, PenaltyDisplay};
+use crate::components::{ConfirmDialog, Modal, ModalSize, PenaltyDisplay};
 use crate::Route;
 use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
@@ -870,6 +870,7 @@ pub fn RunMatch(url: String, match_id: String) -> Element {
         editing: use_signal(|| false),
     };
     let mut point_pending = use_signal(|| false);
+    let mut confirming_point_delete = use_signal(|| None::<String>);
     let mut correction_was_open = use_signal(|| false);
     use_effect(move || {
         let open = (stone_save.editing)();
@@ -1421,6 +1422,7 @@ pub fn RunMatch(url: String, match_id: String) -> Element {
                         let pid_winner = pid.clone();
                         let pid_reroll = pid.clone();
                         let pid_del = pid.clone();
+                        let pid_confirm_delete = pid.clone();
                         let pid_list = pid.clone();
                         let team1_short = team1_short.to_string();
                         let team2_short = team2_short.to_string();
@@ -1722,40 +1724,45 @@ pub fn RunMatch(url: String, match_id: String) -> Element {
                                         aria_label: "Delete point {point_index}", disabled: point_pending() || stone_save.blocks_point_actions(),
                                         onclick: move |_| {
                                             if point_pending() || stone_save.blocks_point_actions() { return; }
-                                            #[cfg(target_arch = "wasm32")]
-                                            {
-                                                let confirmed = web_sys::window()
-                                                    .and_then(|w| w.confirm_with_message("Delete this point?").ok())
-                                                    .unwrap_or(false);
-                                                if !confirmed {
-                                                    return;
-                                                }
-                                            }
-                                            point_pending.set(true);
-                                            let prev = state_signal().clone();
-                                            if let Some(Ok(ref state)) = prev.clone() {
-                                                let mut state = state.clone();
-                                                if let Some(points) = state.get_mut("points").and_then(|p| p.as_array_mut()) {
-                                                    points.retain(|p| p.get("uuid").and_then(|v| v.as_str()) != Some(pid_del.as_str()));
-                                                }
-                                                state_signal.set(Some(Ok(state)));
-                                            }
-                                            let u = u_del.clone();
-                                            let p = pid_del.clone();
-                                            let mut state_signal = state_signal;
-                                            let mut action_error = action_error;
-                                            spawn(async move {
-                                                match api::delete_point(&u, &p).await {
-                                                    Ok(_) => { action_error.set(None); }
-                                                    Err(e) => {
-                                                        action_error.set(Some(e));
-                                                        state_signal.set(prev);
-                                                    }
-                                                }
-                                                point_pending.set(false);
-                                            });
+                                            confirming_point_delete.set(Some(pid_confirm_delete.clone()));
                                         },
                                         "×"
+                                    }
+                                    if confirming_point_delete().as_deref() == Some(pid.as_str()) {
+                                        ConfirmDialog {
+                                            id: "delete-point-confirm",
+                                            title: "Delete point?",
+                                            message: "Delete this point?",
+                                            confirm_label: "Delete point",
+                                            on_cancel: move |_| confirming_point_delete.set(None),
+                                            on_confirm: move |_| {
+                                                confirming_point_delete.set(None);
+                                                if point_pending() || stone_save.blocks_point_actions() { return; }
+                                                point_pending.set(true);
+                                                let prev = state_signal().clone();
+                                                if let Some(Ok(ref state)) = prev.clone() {
+                                                    let mut state = state.clone();
+                                                    if let Some(points) = state.get_mut("points").and_then(|p| p.as_array_mut()) {
+                                                        points.retain(|p| p.get("uuid").and_then(|v| v.as_str()) != Some(pid_del.as_str()));
+                                                    }
+                                                    state_signal.set(Some(Ok(state)));
+                                                }
+                                                let u = u_del.clone();
+                                                let p = pid_del.clone();
+                                                let mut state_signal = state_signal;
+                                                let mut action_error = action_error;
+                                                spawn(async move {
+                                                    match api::delete_point(&u, &p).await {
+                                                        Ok(_) => { action_error.set(None); }
+                                                        Err(e) => {
+                                                            action_error.set(Some(e));
+                                                            state_signal.set(prev);
+                                                        }
+                                                    }
+                                                    point_pending.set(false);
+                                                });
+                                            },
+                                    }
                                     }
                                 }
                             }

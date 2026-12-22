@@ -4,14 +4,13 @@ import math
 import os
 import re
 import shutil
-import threading
 from datetime import datetime
 from os import path
 
 from flask import current_app
 
 from models import Camera, Field, Match, Point, db
-from app.utils.youtube_upload import upload_camera_to_youtube
+from app.utils.youtube_upload import start_youtube_upload_in_background
 
 
 def _normalize_world_time(raw: str) -> str:
@@ -192,11 +191,7 @@ def create_direct_user_upload_camera(
 
     db.session.commit()
 
-    def _yt_upload():
-        with app_obj.app_context():
-            upload_camera_to_youtube(str(camera_row.uuid))
-
-    threading.Thread(target=_yt_upload, daemon=True).start()
+    start_youtube_upload_in_background(app_obj, str(camera_row.uuid))
 
     _log.info(
         "direct user upload: created camera uuid=%s match=%s",
