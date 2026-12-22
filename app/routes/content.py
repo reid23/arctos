@@ -45,13 +45,19 @@ bp = Blueprint("content", __name__, url_prefix="/_api")
 
 @bp.route("/server-time", methods=["GET"])
 def server_time():
-    """Return current server time in unix timestamp format."""
-    return jsonify(
+    """Return current server time in unix timestamp format.
+
+    Any site may read it, so that pages served by other devices (such as an
+    Arctos Recorder camera's own page) can set their clocks to the server's.
+    """
+    response = jsonify(
         {
             "server_time": time.time(),
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
     )
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    return response
 
 
 @bp.route("/stones", methods=["GET"])
