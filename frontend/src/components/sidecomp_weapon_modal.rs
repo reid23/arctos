@@ -5,48 +5,11 @@ use crate::components::Modal;
 use dioxus::prelude::*;
 
 /// All pompfen options in display order.
-pub const ALL_POMPFEN: &[PompfenOption] = &[
-    PompfenOption {
-        id: "CHAIN",
-        label: "Chain",
-        icon: "pompfen_symbols/chain.png",
-    },
-    PompfenOption {
-        id: "LONG",
-        label: "Long",
-        icon: "pompfen_symbols/long.png",
-    },
-    PompfenOption {
-        id: "QTIP",
-        label: "Q-Tip",
-        icon: "pompfen_symbols/qtip.png",
-    },
-    PompfenOption {
-        id: "STAFF",
-        label: "Staff",
-        icon: "pompfen_symbols/staff.png",
-    },
-    PompfenOption {
-        id: "BOARD",
-        label: "Board",
-        icon: "pompfen_symbols/board.png",
-    },
-    PompfenOption {
-        id: "FLORENTINE",
-        label: "Florentine",
-        icon: "pompfen_symbols/flo.png",
-    },
-    PompfenOption {
-        id: "SKULL",
-        label: "Skull",
-        icon: "pompfen_symbols/skull.png",
-    },
-    PompfenOption {
-        id: "UNARMED",
-        label: "Unarmed",
-        icon: "pompfen_symbols/unarmed.png",
-    },
-];
+pub const ALL_POMPFEN: &[PompfenOption] =
+    &[CHAIN, LONG, QTIP, STAFF, BOARD, FLORENTINE, SKULL, UNARMED];
+
+/// Pompfen offered on a player profile, in display order.
+pub const PROFILE_POMPFEN: &[PompfenOption] = &[CHAIN, LONG, QTIP, STAFF, BOARD, FLORENTINE, QWIK];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PompfenOption {
@@ -55,20 +18,59 @@ pub struct PompfenOption {
     pub icon: &'static str,
 }
 
+const CHAIN: PompfenOption = PompfenOption {
+    id: "CHAIN",
+    label: "Chain",
+    icon: "pompfen_symbols/chain.png",
+};
+
+const LONG: PompfenOption = PompfenOption {
+    id: "LONG",
+    label: "Long",
+    icon: "pompfen_symbols/long.png",
+};
+
+const QTIP: PompfenOption = PompfenOption {
+    id: "QTIP",
+    label: "Q-Tip",
+    icon: "pompfen_symbols/qtip.png",
+};
+
+const STAFF: PompfenOption = PompfenOption {
+    id: "STAFF",
+    label: "Staff",
+    icon: "pompfen_symbols/staff.png",
+};
+
+const BOARD: PompfenOption = PompfenOption {
+    id: "BOARD",
+    label: "Board",
+    icon: "pompfen_symbols/board.png",
+};
+
+const FLORENTINE: PompfenOption = PompfenOption {
+    id: "FLORENTINE",
+    label: "Florentine",
+    icon: "pompfen_symbols/flo.png",
+};
+
+const SKULL: PompfenOption = PompfenOption {
+    id: "SKULL",
+    label: "Skull",
+    icon: "pompfen_symbols/skull.png",
+};
+
+const UNARMED: PompfenOption = PompfenOption {
+    id: "UNARMED",
+    label: "Unarmed",
+    icon: "pompfen_symbols/unarmed.png",
+};
+
 const QWIK: PompfenOption = PompfenOption {
     id: "QWIK",
     label: "Qwik",
     icon: "pompfen_symbols/unarmed.png",
 };
-
-/// Pompfen offered on a player profile, in display order.
-pub fn profile_pompfen() -> Vec<&'static PompfenOption> {
-    ALL_POMPFEN
-        .iter()
-        .filter(|option| option.id != "SKULL" && option.id != "UNARMED")
-        .chain(std::iter::once(&QWIK))
-        .collect()
-}
 
 pub fn pompfen_by_id(id: &str) -> Option<&'static PompfenOption> {
     if id == QWIK.id {
