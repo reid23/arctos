@@ -9,13 +9,14 @@ THIS IS DESTRUCTIVE as it crops and resizes images and replaces them
 """
 
 import glob
+import math
 import os
 
 import PIL
-from PIL import Image
+from PIL import Image, ImageOps
 
 # set this for the desired size of images in static
-DESIRED_IMAGE_SIZE = 512
+DESIRED_IMAGE_SIZE = 1024
 
 
 def main():
@@ -44,13 +45,15 @@ def resize_dir(dir_path: str) -> list[tuple[Image, str]]:
             continue
         try:
             img = Image.open(fp)
-            PIL.ImageOps.exif_transpose(img, in_place=True)
+            ImageOps.exif_transpose(img, in_place=True)
         except PIL.UnidentifiedImageError:
             print(fp, "is not a valid image")
             continue
 
         try:
-            images.append(resize_image(img, fp))
+            val = resize_image(img, fp)
+            if val is not None:
+                images.append(val)
         except ResizeExecption:
             print(f"Image {fp} could not be resized abborting process")
             exit(-1)
@@ -58,29 +61,20 @@ def resize_dir(dir_path: str) -> list[tuple[Image, str]]:
     return images
 
 
-def resize_image(image: Image, path: str) -> tuple[Image, str]:
+def resize_image(image: Image, path: str) -> tuple[Image, str] | None:
     width, height = image.size
-    diff = abs(width - height)
+    if width <= DESIRED_IMAGE_SIZE and height <= DESIRED_IMAGE_SIZE:
+        return None
 
-    # insure that image is always sqaure
-    if diff % 2 == 1:
-        offset = 1
-    else:
-        offset = 0
-
+    new_width, new_height = (DESIRED_IMAGE_SIZE, DESIRED_IMAGE_SIZE)
     if width > height:
-        res = image.crop((diff // 2, 0, width - (diff // 2) - offset, height))
+        new_height *= height / width
+        new_height = math.floor(new_height)
     else:
-        res = image.crop((0, diff // 2, width, height - (diff // 2) - offset))
+        new_width *= width / height
+        new_width = math.floor(new_width)
 
-    new_width, new_height = res.size
-
-    # 99% sure this is unreachable but I want to be safe
-    if not new_width == new_height:
-        raise ResizeExecption("Image could not be made sqaure")
-    if new_width > DESIRED_IMAGE_SIZE:
-        res = res.resize((DESIRED_IMAGE_SIZE, DESIRED_IMAGE_SIZE))
-
+    res = image.resize((new_width, new_height))
     print(res.size)
     return (res, path)
 
