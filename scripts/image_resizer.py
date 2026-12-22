@@ -44,6 +44,7 @@ def resize_dir(dir_path: str) -> list[tuple[Image, str]]:
             continue
         try:
             img = Image.open(fp)
+            PIL.ImageOps.exif_transpose(img, in_place=True)
         except PIL.UnidentifiedImageError:
             print(fp, "is not a valid image")
             continue
