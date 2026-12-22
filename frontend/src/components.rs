@@ -7,6 +7,7 @@ mod appearance_menu;
 mod ass_entry;
 mod banner_upload;
 mod change_password_card;
+mod checkout;
 mod confirm_dialog;
 mod connected_apps_card;
 mod edit_registration_modal;
@@ -21,7 +22,9 @@ mod markdown;
 mod modal;
 mod organize_menu;
 mod organizer_tools;
+mod paid_entries;
 mod page_intro;
+mod payout_account;
 mod penalty_display;
 mod pending_invitations;
 mod player_pompfen;
@@ -44,6 +47,9 @@ pub use appearance_menu::AppearanceMenu;
 pub use ass_entry::AssEntry;
 pub use banner_upload::{BannerAccountKind, BannerUpload};
 pub use change_password_card::ChangePasswordCard;
+pub use checkout::{
+    continue_to_checkout, registrant_kind, use_checkout_options, CheckoutFeeNotice, PayNowNotice,
+};
 pub use confirm_dialog::ConfirmDialog;
 pub use connected_apps_card::ConnectedAppsCard;
 pub use edit_registration_modal::{EditRegistrationContext, EditRegistrationModal};
@@ -57,7 +63,12 @@ pub use markdown::Markdown;
 pub use modal::{Modal, ModalKind, ModalSize};
 pub use organize_menu::{OrganizeContext, OrganizeMenu};
 pub use organizer_tools::OrganizerTools;
+pub use paid_entries::{
+    use_scope_paid_entries, OrganizerWithdrawDialog, OrganizerWithdrawal, PaidEntryScope,
+    PrepaidEntryNotice, ScopePaidEntries, WithdrawEntryChoice,
+};
 pub use page_intro::PageIntro;
+pub use payout_account::{OnlinePaymentsCard, PayoutAccountCard};
 pub use penalty_display::PenaltyDisplay;
 pub use pending_invitations::PendingInvitations;
 pub use player_pompfen::PlayerPompfen;
