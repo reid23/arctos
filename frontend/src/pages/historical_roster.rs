@@ -1,5 +1,5 @@
 use crate::api;
-use crate::components::ToolPageHeader;
+use crate::components::{ConfirmDialog, ToolPageHeader};
 use crate::types::HistoricalRosterResponse;
 use crate::Route;
 use dioxus::prelude::*;
@@ -12,6 +12,7 @@ pub fn HistoricalRoster(url: String, team_id: String) -> Element {
     let mut query = use_signal(String::new);
     let mut jersey_name = use_signal(String::new);
     let mut jersey_number = use_signal(String::new);
+    let mut pending_removal = use_signal(|| None::<(String, String)>);
     let backend = api::base_url();
 
     let url_for_load = url.clone();
@@ -52,6 +53,22 @@ pub fn HistoricalRoster(url: String, team_id: String) -> Element {
                     query.set(String::new());
                     jersey_name.set(String::new());
                     jersey_number.set(String::new());
+                }
+                Err(error) => action_error.set(Some(error)),
+            }
+        });
+    });
+
+    let url_for_remove = url.clone();
+    let team_id_for_remove = team_id.clone();
+    let remove_player = use_callback(move |player_id: String| {
+        let url = url_for_remove.clone();
+        let team_id = team_id_for_remove.clone();
+        spawn(async move {
+            match api::historical_remove_player(&url, &team_id, &player_id).await {
+                Ok(response) => {
+                    roster.set(Some(response));
+                    action_error.set(None);
                 }
                 Err(error) => action_error.set(Some(error)),
             }
@@ -264,26 +281,7 @@ pub fn HistoricalRoster(url: String, team_id: String) -> Element {
                                                         button {
                                                             class: "btn btn-sm btn-outline-danger",
                                                             title: if player.status == "CONFIRMED" { "Remove from roster" } else { "Withdraw invitation" },
-                                                            onclick: move |_| {
-                                                                let confirmed = web_sys::window()
-                                                                    .and_then(|window| window.confirm_with_message(&format!("Remove {player_name} from this roster?")).ok())
-                                                                    .unwrap_or(false);
-                                                                if !confirmed {
-                                                                    return;
-                                                                }
-                                                                let url = url.clone();
-                                                                let team_id = team_id.clone();
-                                                                let player_id = player_id.clone();
-                                                                spawn(async move {
-                                                                    match api::historical_remove_player(&url, &team_id, &player_id).await {
-                                                                        Ok(response) => {
-                                                                            roster.set(Some(response));
-                                                                            action_error.set(None);
-                                                                        }
-                                                                        Err(error) => action_error.set(Some(error)),
-                                                                    }
-                                                                });
-                                                            },
+                                                            onclick: move |_| pending_removal.set(Some((player_id.clone(), player_name.clone()))),
                                                             i { class: "fas fa-user-minus" }
                                                         }
                                                         }
@@ -297,6 +295,19 @@ pub fn HistoricalRoster(url: String, team_id: String) -> Element {
                         }
                     }
                 }
+            }
+        }
+        if let Some((player_id, player_name)) = pending_removal() {
+            ConfirmDialog {
+                id: "remove-roster-player-confirm",
+                title: "Remove player?",
+                message: format!("Remove {player_name} from this roster?"),
+                confirm_label: "Remove",
+                on_cancel: move |_| pending_removal.set(None),
+                on_confirm: move |_| {
+                    pending_removal.set(None);
+                    remove_player.call(player_id.clone());
+                },
             }
         }
     }

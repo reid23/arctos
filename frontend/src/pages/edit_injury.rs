@@ -1,4 +1,5 @@
 use crate::api;
+use crate::components::ConfirmDialog;
 use crate::form_validation::focus_after_render;
 use crate::Route;
 use dioxus::prelude::use_navigator;
@@ -15,6 +16,7 @@ pub fn EditInjury(player_id: String, injury_id: u32) -> Element {
     let mut loading = use_signal(|| true);
     let mut saving = use_signal(|| false);
     let mut load_error = use_signal(|| None::<String>);
+    let mut confirming_delete = use_signal(|| false);
     use_effect(move || {
         if error().is_some() {
             focus_after_render("injury-error");
@@ -81,16 +83,6 @@ pub fn EditInjury(player_id: String, injury_id: u32) -> Element {
         let player_id = player_id_for_delete.clone();
         async move {
             if saving() || loading() || load_error().is_some() {
-                return;
-            }
-            if !web_sys::window()
-                .and_then(|window| {
-                    window
-                        .confirm_with_message("Are you sure you want to delete this injury?")
-                        .ok()
-                })
-                .unwrap_or(false)
-            {
                 return;
             }
             saving.set(true);
@@ -191,7 +183,7 @@ pub fn EditInjury(player_id: String, injury_id: u32) -> Element {
                                 p { id: "injury-visibility-help", class: "form-text", "Public injuries are visible to anyone. Private injuries are hidden from your public profile. Active injuries are still shown to authorized match referees during match setup at events you are registered for." }
                                 div { class: "d-grid gap-2",
                                     button { class: "btn btn-primary", "type": "submit", disabled: saving(), if saving() { "Saving…" } else { "Update Injury" } }
-                                    button { class: "btn btn-danger", "type": "button", disabled: saving(), onclick: ondelete, "Delete Injury" }
+                                    button { class: "btn btn-danger", "type": "button", disabled: saving(), onclick: move |_| confirming_delete.set(true), "Delete Injury" }
                                     if saving() {
                                     span { class: "btn btn-outline-secondary disabled", aria_disabled: "true", "Cancel" }
                                 } else {
@@ -203,6 +195,19 @@ pub fn EditInjury(player_id: String, injury_id: u32) -> Element {
                         }
                     }
                 }
+            }
+        }
+        if confirming_delete() {
+            ConfirmDialog {
+                id: "delete-injury-confirm",
+                title: "Delete injury?",
+                message: "Are you sure you want to delete this injury?",
+                confirm_label: "Delete injury",
+                on_cancel: move |_| confirming_delete.set(false),
+                on_confirm: move |_| {
+                    confirming_delete.set(false);
+                    spawn(ondelete(()));
+                },
             }
         }
     }
