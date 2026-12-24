@@ -9,7 +9,6 @@ THIS IS DESTRUCTIVE as it crops and resizes images and replaces them
 """
 
 import glob
-import math
 import os
 
 import PIL
