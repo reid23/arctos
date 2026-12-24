@@ -59,6 +59,7 @@ def resize_dir(dir_path: str) -> list[tuple[Image, str]]:
 
     return images
 
+
 def resize_image(image: Image, path: str) -> tuple[Image, str] | None:
     width, height = image.size
     diff = abs(width - height)
