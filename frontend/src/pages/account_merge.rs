@@ -72,6 +72,7 @@ pub fn AccountMerge() -> Element {
                 },
                 Some(preview) => rsx! {
                     ReviewMerge {
+                        account: account.clone(),
                         preview: preview.clone(),
                         on_cancelled: move |_| refresh += 1,
                         on_merged: move |source_id: String| { let mut merged_from = merged_from; merged_from.set(Some(source_id)); },
@@ -159,6 +160,7 @@ fn SignInToOtherAccount(
 
 #[component]
 fn ReviewMerge(
+    account: User,
     preview: AccountMergePreview,
     on_cancelled: EventHandler<()>,
     on_merged: EventHandler<String>,
@@ -210,11 +212,13 @@ fn ReviewMerge(
                     }
                 }
                 p { class: "mb-0",
-                    "Resolve each one first, for example by cancelling one account's registration for that event, "
-                    "or by asking the event's organizers for help. Then start again."
+                    "If one of these is a mistake in the record, ask the event's organizers to fix it, then start again."
                 }
             }
-            button { class: "btn btn-secondary", r#type: "button", disabled: pending(), onclick: cancel, "Start over" }
+            div { class: "d-flex flex-wrap gap-2",
+                button { class: "btn btn-secondary", r#type: "button", disabled: pending(), onclick: cancel, "Start over" }
+                Link { class: "btn btn-link", to: edit_profile_route(&account), "Back to your profile" }
+            }
         } else {
             h2 { class: "h5", "What will happen" }
             ul {

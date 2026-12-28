@@ -364,11 +364,19 @@ account are signed out. To confirm, type the other account's username.
 The other account is then deleted, and its username can never be used again.
 A merge can't be undone.
 
-Some things can't be combined automatically: both accounts registered for the
-same event, league, or side competition, both playing in the same match, or
-(for teams) the two teams playing or refereeing each other. Arctos lists each
-one and won't merge until they're resolved, for example by cancelling one of
-the registrations. A player account can't be merged with a team account.
+Where both accounts have the same thing, one copy is kept. If both are
+registered for the same event or league, your account's registration is kept
+(unless only the other account's is still active). If both played on the same
+team in one match, one roster place is kept, and every penalty from either
+account ends up on yours. If both entered the same side competition, the entry
+that has results is kept, under your entry number.
+
+A merge is refused when the two accounts can't have been one person: they
+played against each other, played matches at the same time, or both have
+results in the same side competition. Teams also can't merge if one refereed
+the other's match. Arctos lists each one; ask the event's organizers to fix the
+record, then start again. A player account can't be merged with a team
+account.
 
 ## Team Managers
 

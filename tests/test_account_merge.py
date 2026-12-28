@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.domain.enums import RegistrationStatus, TeamRegistrationStatus
+from app.domain.enums import RegistrationStatus, SideCompType, TeamRegistrationStatus
 from app.error_values import Err
 from app.services.account_merge_service import PLAYER_REFERENCES, TEAM_REFERENCES, AccountMergeService
 from app.utils.datetime_helpers import now_utc_naive
@@ -21,6 +21,10 @@ from models import (
     OAuthToken,
     Player,
     PlayerRegistration,
+    SideComp,
+    SideCompEntryNumber,
+    SideCompRegistration,
+    SideCompResult,
     ScriptVariable,
     Tag,
     Team,
@@ -119,22 +123,26 @@ def test_player_merge_moves_history_and_reserves_the_old_id(app, test_db):
 
 
 @pytest.mark.integration
-def test_merge_is_refused_while_both_accounts_are_registered_for_one_event(app, test_db):
+def test_both_registered_for_one_event_keeps_the_target_registration(app, test_db):
     _player("old")
     _player("new")
     _event("spring")
     db.session.flush()
-    for player_id in ("old", "new"):
-        db.session.add(PlayerRegistration(event="spring", player=player_id, status=RegistrationStatus.CONFIRMED))
+    db.session.add_all(
+        [
+            PlayerRegistration(event="spring", player="old", status=RegistrationStatus.CONFIRMED, jersey_number="7"),
+            PlayerRegistration(event="spring", player="new", status=RegistrationStatus.CONFIRMED, jersey_number="12"),
+        ]
+    )
     db.session.commit()
 
     preview = AccountMergeService.preview(db.session.get(Player, "old"), db.session.get(Player, "new")).unwrap()
-    result = _merge("old", "new")
+    assert (preview.conflicts, preview.moves) == ([], [])
 
-    assert preview.conflicts == ["Both accounts are registered for Spring."]
-    assert isinstance(result, Err)
-    assert db.session.get(Player, "old") is not None
-    assert PlayerRegistration.query.filter_by(player="old").count() == 1
+    assert _merge("old", "new").is_ok()
+
+    remaining = PlayerRegistration.query.filter_by(event="spring").all()
+    assert [(row.player, row.jersey_number) for row in remaining] == [("new", "12")]
 
 
 @pytest.mark.integration
@@ -197,7 +205,214 @@ def test_teams_that_meet_in_a_match_cant_merge(app, test_db):
 
     preview = AccountMergeService.preview(db.session.get(Team, "old"), db.session.get(Team, "new")).unwrap()
 
-    assert preview.conflicts == ["Both accounts are in Final (spring)."]
+    assert preview.conflicts == ["old and new were both in Final (Spring), as opponents or referees."]
+
+
+def _played_match(name: str, event: str, start: datetime | None, end: datetime | None, **fields) -> Match:
+    db.session.flush()
+    match = Match(name=name, event=event, confirmed_start_time=start, completed_time=end, **fields)
+    db.session.add(match)
+    db.session.flush()
+    return match
+
+
+NOON = datetime(2026, 6, 1, 12)
+
+
+@pytest.mark.integration
+def test_teammates_in_one_match_keep_one_roster_place_and_all_penalties(app, test_db):
+    _player("old")
+    _player("new")
+    _player("ref")
+    _event("spring")
+    final = _played_match("Final", "spring", NOON, NOON + timedelta(hours=1))
+    db.session.add_all(
+        [
+            MatchPlayer(match_uuid=final.uuid, player_id="old", side="TEAM1"),
+            MatchPlayer(match_uuid=final.uuid, player_id="new", side="TEAM1"),
+            MatchNote(match=final.uuid, text="Yellow", created_by="ref", player_id="old"),
+            MatchNote(match=final.uuid, text="Red", created_by="ref", player_id="new"),
+        ]
+    )
+    db.session.commit()
+
+    preview = AccountMergeService.preview(db.session.get(Player, "old"), db.session.get(Player, "new")).unwrap()
+    assert preview.conflicts == []
+    assert dict(preview.moves) == {"match notes and penalties about this account": 1}
+
+    assert _merge("old", "new").is_ok()
+
+    assert [row.player_id for row in MatchPlayer.query.filter_by(match_uuid=final.uuid)] == ["new"]
+    assert sorted(note.text for note in MatchNote.query.filter_by(player_id="new")) == ["Red", "Yellow"]
+
+
+@pytest.mark.integration
+def test_players_on_opposite_sides_of_a_match_cant_merge(app, test_db):
+    _player("old")
+    _player("new")
+    _event("spring")
+    final = _played_match("Final", "spring", NOON, NOON + timedelta(hours=1))
+    db.session.add_all(
+        [
+            MatchPlayer(match_uuid=final.uuid, player_id="old", side="TEAM1"),
+            MatchPlayer(match_uuid=final.uuid, player_id="new", side="TEAM2"),
+        ]
+    )
+    db.session.commit()
+
+    result = _merge("old", "new")
+
+    assert isinstance(result, Err)
+    assert "old and new played against each other in Final (Spring)." in str(result.val)
+    assert db.session.get(Player, "old") is not None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("other_start", "other_end", "conflicts"),
+    [
+        pytest.param(
+            NOON + timedelta(minutes=30),
+            NOON + timedelta(hours=2),
+            ["old was in Pool A (Spring) while new was in Pool B (Spring) at the same time."],
+            id="overlapping",
+        ),
+        pytest.param(NOON + timedelta(hours=1), NOON + timedelta(hours=2), [], id="back-to-back"),
+        pytest.param(NOON + timedelta(minutes=30), None, [], id="no-end-time"),
+        pytest.param(None, None, [], id="never-started"),
+    ],
+)
+def test_only_matches_played_at_the_same_time_block_a_merge(app, test_db, other_start, other_end, conflicts):
+    _player("old")
+    _player("new")
+    _event("spring")
+    pool_a = _played_match("Pool A", "spring", NOON, NOON + timedelta(hours=1))
+    pool_b = _played_match("Pool B", "spring", other_start, other_end)
+    db.session.add_all(
+        [
+            MatchPlayer(match_uuid=pool_a.uuid, player_id="old", side="TEAM1"),
+            MatchPlayer(match_uuid=pool_b.uuid, player_id="new", side="TEAM1"),
+        ]
+    )
+    db.session.commit()
+
+    preview = AccountMergeService.preview(db.session.get(Player, "old"), db.session.get(Player, "new")).unwrap()
+
+    assert preview.conflicts == conflicts
+
+
+def _side_comp_entry(comp: SideComp, player_id: str, number: int) -> SideCompRegistration:
+    scope = SideCompEntryNumber.scope_for_tournament(comp.event, None)
+    if SideCompEntryNumber.query.filter_by(scope=scope, player=player_id).first() is None:
+        db.session.add(SideCompEntryNumber(scope=scope, player=player_id, number=number))
+    registration = SideCompRegistration(comp=comp.id, player=player_id, entry_number=number)
+    db.session.add(registration)
+    db.session.flush()
+    return registration
+
+
+def _side_comp_result(registration: SideCompRegistration, ref: str = "ref") -> None:
+    db.session.add(SideCompResult(comp=registration.comp, player=registration.id, points=1, ref=ref))
+
+
+@pytest.mark.integration
+def test_side_comp_entry_with_results_survives_under_the_target_number(app, test_db):
+    _player("old")
+    _player("new")
+    _player("ref")
+    _event("spring")
+    db.session.flush()
+    duels = SideComp(event="spring", name="Duels", type=SideCompType.DUELING)
+    chains = SideComp(event="spring", name="Chains", type=SideCompType.CHAIN_BREAKING)
+    db.session.add_all([duels, chains])
+    db.session.flush()
+    old_duels = _side_comp_entry(duels, "old", 1)
+    _side_comp_entry(chains, "old", 1)
+    _side_comp_entry(duels, "new", 2)
+    _side_comp_result(old_duels)
+    _side_comp_result(old_duels, ref="old")
+    db.session.commit()
+
+    assert _merge("old", "new").is_ok()
+
+    entries = {row.comp: row for row in SideCompRegistration.query.filter_by(player="new")}
+    assert entries[duels.id].id == old_duels.id
+    assert {entries[duels.id].entry_number, entries[chains.id].entry_number} == {2}
+    assert [row.number for row in SideCompEntryNumber.query.filter_by(player="new")] == [2]
+    assert SideCompResult.query.filter_by(player=old_duels.id).count() == 2
+    assert SideCompResult.query.filter_by(ref="old").count() == 0
+
+
+@pytest.mark.integration
+def test_side_comp_results_on_both_accounts_block_a_merge(app, test_db):
+    _player("old")
+    _player("new")
+    _event("spring")
+    db.session.flush()
+    duels = SideComp(event="spring", name="Duels", type=SideCompType.DUELING)
+    db.session.add(duels)
+    db.session.flush()
+    _side_comp_result(_side_comp_entry(duels, "old", 1))
+    _side_comp_result(_side_comp_entry(duels, "new", 2))
+    db.session.commit()
+
+    preview = AccountMergeService.preview(db.session.get(Player, "old"), db.session.get(Player, "new")).unwrap()
+
+    assert preview.conflicts == ["Both accounts have results in the side competition Duels."]
+
+
+@pytest.mark.integration
+def test_preview_leaves_out_records_the_merge_drops(app, test_db):
+    _player("old")
+    _player("new")
+    for url in ("spring", "fall"):
+        _event(url)
+    db.session.flush()
+    db.session.add_all(
+        [
+            PlayerRegistration(event="spring", player="old", status=RegistrationStatus.CANCELLED),
+            PlayerRegistration(event="spring", player="new", status=RegistrationStatus.CONFIRMED),
+            PlayerRegistration(event="fall", player="old", status=RegistrationStatus.CONFIRMED),
+            TO(user_id="old", user_type="player", event="spring"),
+            TO(user_id="new", user_type="player", event="spring"),
+            TO(user_id="old", user_type="player", event="fall"),
+        ]
+    )
+    db.session.commit()
+
+    preview = AccountMergeService.preview(db.session.get(Player, "old"), db.session.get(Player, "new")).unwrap()
+
+    assert dict(preview.moves) == {"event and league registrations": 1, "organizer roles": 1}
+
+
+@pytest.mark.integration
+def test_teams_in_overlapping_matches_cant_merge_but_shared_registrations_collapse(app, test_db):
+    for team_id in ("old", "new", "rival"):
+        _team(team_id)
+    _event("spring")
+    db.session.flush()
+    for team_id in ("old", "new"):
+        db.session.add(
+            TeamRegistration(event="spring", team=team_id, pseudonym=team_id, status=TeamRegistrationStatus.CONFIRMED)
+        )
+    _played_match("Pool A", "spring", NOON, NOON + timedelta(hours=1), team1="old", team2="rival")
+    pool_b = _played_match("Pool B", "spring", NOON + timedelta(hours=2), NOON + timedelta(hours=3), team1="rival")
+    db.session.add(MatchReferee(match_uuid=pool_b.uuid, slot=0, team_id="new"))
+    db.session.commit()
+
+    assert _merge("old", "new", Team).is_ok()
+    assert [row.team for row in TeamRegistration.query.filter_by(event="spring")] == ["new"]
+
+    _team("late")
+    _played_match("Pool C", "spring", NOON + timedelta(minutes=30), NOON + timedelta(hours=2, minutes=30), team1="late")
+    db.session.commit()
+
+    preview = AccountMergeService.preview(db.session.get(Team, "late"), db.session.get(Team, "new")).unwrap()
+
+    assert preview.conflicts == [
+        "late was in Pool C (Spring) while new was in Pool A (Spring) at the same time.",
+        "late was in Pool C (Spring) while new was in Pool B (Spring) at the same time.",
+    ]
 
 
 @pytest.mark.integration
