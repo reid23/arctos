@@ -32,6 +32,7 @@ Overview
     - [Day-Of Operations](#on-the-day-of)
  - [Stones](#stones)
  - [Account Types](#account-types)
+ - [Merging Accounts](#merging-accounts)
  - [Team Managers](#team-managers)
  - [Penalties](#penalties)
 
@@ -344,6 +345,38 @@ Player accounts, on the other hand, are much less ephemeral - your URL
 is permanent, and your profile is meant to be the thing that ties you
 to you between tournaments. This is why you can change your jersey
 name and jersey number for each tournament.
+
+## Merging Accounts
+
+If you have two player accounts, or two team accounts, you can merge one into
+the other so all of its history is in one place. Edit your profile, open
+**Account settings**, and choose **Merge with another account**. Then sign in
+to the account you want to merge in, with its password or its Google sign-in.
+You stay signed in to the account you started from, which is the one that is
+kept.
+
+Before anything changes, Arctos shows what will move: registrations, match
+history, notes, injuries, organizer roles, and so on. Profile details from the
+other account fill in anything your profile leaves blank. Its password and its
+Google sign-in each move over if your account doesn't have one; afterwards,
+sign in with your own username, since the other one no longer exists. Apps signed in as the other
+account are signed out. To confirm, type the other account's username.
+The other account is then deleted, and its username can never be used again.
+A merge can't be undone.
+
+Where both accounts have the same thing, one copy is kept. If both are
+registered for the same event or league, your account's registration is kept
+(unless only the other account's is still active). If both played on the same
+team in one match, one roster place is kept, and every penalty from either
+account ends up on yours. If both entered the same side competition, the entry
+that has results is kept, under your entry number.
+
+A merge is refused when the two accounts can't have been one person: they
+played against each other, played matches at the same time, or both have
+results in the same side competition. Teams also can't merge if one refereed
+the other's match. Arctos lists each one; ask the event's organizers to fix the
+record, then start again. A player account can't be merged with a team
+account.
 
 ## Team Managers
 
