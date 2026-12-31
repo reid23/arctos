@@ -77,10 +77,12 @@ def players_list():
         q = Player.query.filter(Player.name.contains(search) | Player.id.contains(search))
     else:
         q = Player.query
-    total = q.count()
+    matching_players = q.all()
+    event_counts = past_event_counts("player", (player.id for player in matching_players))
+    matching_players.sort(key=lambda player: (-event_counts[player.id], player.name, player.id))
+    total = len(matching_players)
     total_pages = (total + per_page - 1) // per_page
-    players = q.order_by(Player.name.asc()).offset((page - 1) * per_page).limit(per_page).all()
-    event_counts = past_event_counts("player", (player.id for player in players))
+    players = matching_players[(page - 1) * per_page : page * per_page]
     return jsonify(
         {
             "players": [

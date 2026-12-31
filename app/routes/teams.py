@@ -59,6 +59,7 @@ def teams_list():
         query = query.filter(Team.name.contains(search) | Team.id.contains(search))
     teams = query.all()
     event_counts = past_event_counts("team", (team.id for team in teams))
+    teams.sort(key=lambda team: (-event_counts[team.id], team.name, team.id))
     return jsonify(
         {
             "teams": [

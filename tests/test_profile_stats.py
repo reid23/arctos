@@ -131,3 +131,20 @@ def test_counts_are_batched_for_entire_directory(tournament, player, team, kind)
         assert not statements
     finally:
         event.remove(db.engine, "before_cursor_execute", capture)
+
+
+@pytest.mark.parametrize("kind", ["player", "team"])
+def test_directory_sorts_by_past_events_then_name(client, tournament, player, team, monkeypatch, kind):
+    monkeypatch.setattr("app.services.profile_stats_service.now_utc_naive", lambda: datetime(2025, 6, 15))
+    model = Player if kind == "player" else Team
+    owner = player.id if kind == "player" else team.id
+    for owner_id, name in [("zeta", "Zeta"), ("alpha", "Alpha"), ("beta", "Beta")]:
+        db.session.add(model(id=owner_id, name=name, pw_hash="unused"))
+    add_event(tournament.registrable_config_id, "first-event")
+    add_event(tournament.registrable_config_id, "second-event", start=3, end=4)
+    for owner_id, event_id in [("zeta", "first-event"), ("zeta", "second-event"), ("beta", "first-event")]:
+        add_registration(kind, owner_id, event_id=event_id)
+    db.session.commit()
+    listing = client.get(f"/_api/{kind}s").get_json()[f"{kind}s"]
+    ordered_ids = [item["id"] for item in listing if item["id"] != owner]
+    assert ordered_ids == ["zeta", "beta", "alpha"]
