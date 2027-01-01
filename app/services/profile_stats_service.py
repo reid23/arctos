@@ -8,9 +8,26 @@ from datetime import date, datetime, time
 from typing import Literal
 
 from sqlalchemy import func, or_
+from sqlalchemy.orm import Query
 
 from app.utils.datetime_helpers import now_utc_naive
-from models import PlayerRegistration, TeamRegistration, Tournament
+from models import Player, PlayerRegistration, Team, TeamRegistration, Tournament, db
+
+
+def order_by_registration_count(query: Query, account_type: Literal["player", "team"]) -> Query:
+    """Order accounts by confirmed registrations (a league counts once), then name and id."""
+    account = Player if account_type == "player" else Team
+    model = PlayerRegistration if account_type == "player" else TeamRegistration
+    owner_column = model.player if account_type == "player" else model.team
+    registration_counts = (
+        db.session.query(owner_column.label("owner"), func.count().label("registration_count"))
+        .filter(model.status == "CONFIRMED")
+        .group_by(owner_column)
+        .subquery()
+    )
+    return query.outerjoin(registration_counts, registration_counts.c.owner == account.id).order_by(
+        func.coalesce(registration_counts.c.registration_count, 0).desc(), account.name, account.id
+    )
 
 
 def past_event_counts(

@@ -18,7 +18,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import and_, or_
 
 from app.domain.enums import RegistrationStatus
-from app.services.profile_stats_service import past_event_counts
+from app.services.profile_stats_service import order_by_registration_count, past_event_counts
 from app.services.permission_service import PermissionService
 from app.utils.datetime_helpers import dt_iso
 from app.utils.helpers import can_head_ref_match, check_tournament_access, unpublished_historical_urls
@@ -57,7 +57,7 @@ def teams_list():
     query = Team.query.filter(Team.placeholder_event.is_(None))
     if search:
         query = query.filter(Team.name.contains(search) | Team.id.contains(search))
-    teams = query.all()
+    teams = order_by_registration_count(query, "team").all()
     event_counts = past_event_counts("team", (team.id for team in teams))
     return jsonify(
         {

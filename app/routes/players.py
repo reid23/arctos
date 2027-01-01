@@ -23,7 +23,7 @@ from sqlalchemy.orm import joinedload
 
 from app.domain.enums import RegistrationStatus
 from app.serializers.registration_serializer import player_reg_waiver_api
-from app.services.profile_stats_service import past_event_counts
+from app.services.profile_stats_service import order_by_registration_count, past_event_counts
 from app.utils.datetime_helpers import dt_iso
 from app.utils.helpers import can_head_ref_match, get_registrable_config, unpublished_historical_urls
 from app.utils.profile_banner_helpers import (
@@ -79,7 +79,7 @@ def players_list():
         q = Player.query
     total = q.count()
     total_pages = (total + per_page - 1) // per_page
-    players = q.order_by(Player.name.asc()).offset((page - 1) * per_page).limit(per_page).all()
+    players = order_by_registration_count(q, "player").offset((page - 1) * per_page).limit(per_page).all()
     event_counts = past_event_counts("player", (player.id for player in players))
     return jsonify(
         {
